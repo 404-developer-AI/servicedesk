@@ -305,9 +305,15 @@ public sealed class TicketFormService : ITicketFormService
     private static void CheckAppointment(FormOutlookMapping? outlook, FormDefinition def, JsonObject answers, Ticket ticket)
     {
         if (outlook is not { Enabled: true }) return;
-        var (start, end) = outlook.ReadTimes(def, answers);
-        if (start is not null && end is not null && end <= start)
-            throw new FormRejectedException(FormRejectCode.Invalid, "The appointment must end after it starts.", outlook.EndFieldId);
+        foreach (var (slot, endFieldId, start, end) in outlook.ReadDays(def, answers))
+        {
+            var day = slot == 0 ? "The appointment" : $"Day {slot + 1} of the appointment";
+            if (start is not null && end is not null && end <= start)
+                throw new FormRejectedException(FormRejectCode.Invalid, $"{day} must end after it starts.", endFieldId);
+            // An extra day is planned only when it is complete: half a day is a mistake.
+            if (slot > 0 && (start is null) != (end is null))
+                throw new FormRejectedException(FormRejectCode.Invalid, $"{day} needs both a start and an end.", endFieldId);
+        }
         if (ticket.IsProject && outlook.InviteesFieldId is { } inv
             && answers[inv.ToString()] is JsonArray people && people.Count > 0)
             throw new FormRejectedException(FormRejectCode.Invalid,

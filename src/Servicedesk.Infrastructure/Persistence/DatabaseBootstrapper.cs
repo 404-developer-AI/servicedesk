@@ -7083,6 +7083,7 @@ public sealed class DatabaseBootstrapper : IHostedService
             form_id             UUID        NOT NULL REFERENCES ticket_forms(id) ON DELETE CASCADE,
             ticket_id           UUID        NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
             user_id             UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            slot                INT         NOT NULL DEFAULT 0,
             is_teams            BOOLEAN     NOT NULL DEFAULT FALSE,
             status              TEXT        NOT NULL DEFAULT 'Pending',
             recreate            BOOLEAN     NOT NULL DEFAULT FALSE,
@@ -7098,8 +7099,7 @@ public sealed class DatabaseBootstrapper : IHostedService
             created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
             updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
             CONSTRAINT chk_ticket_form_calendar_events_status
-                CHECK (status IN ('Pending','Synced','Failed','CancelPending','Cancelled')),
-            CONSTRAINT ux_ticket_form_calendar_events_form_user UNIQUE (form_id, user_id)
+                CHECK (status IN ('Pending','Synced','Failed','CancelPending','Cancelled'))
         );
         -- The worker's queue: rows with work left, oldest due first.
         CREATE INDEX IF NOT EXISTS ix_ticket_form_calendar_events_due
@@ -7107,6 +7107,15 @@ public sealed class DatabaseBootstrapper : IHostedService
             WHERE status IN ('Pending','Failed','CancelPending');
         CREATE INDEX IF NOT EXISTS ix_ticket_form_calendar_events_form
             ON ticket_form_calendar_events (form_id);
+
+        -- v0.1.68 — multi-day appointments: one row per technician per day.
+        -- slot 0 = the first day, n = extra day n of the template's Outlook
+        -- block. Existing rows are the first day; the (form, user) key
+        -- widens to (form, user, slot).
+        ALTER TABLE ticket_form_calendar_events ADD COLUMN IF NOT EXISTS slot INT NOT NULL DEFAULT 0;
+        ALTER TABLE ticket_form_calendar_events DROP CONSTRAINT IF EXISTS ux_ticket_form_calendar_events_form_user;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_ticket_form_calendar_events_form_user_slot
+            ON ticket_form_calendar_events (form_id, user_id, slot);
 
         -- ===================================================================
         -- v0.1.67 — Campaigns: one mail per ticket to many tickets at once.

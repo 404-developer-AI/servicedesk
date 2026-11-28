@@ -51,15 +51,14 @@ public static class CalendarEndpoints
             if (ids.Count == 0) return Results.Ok(new { enabled = true, users = Array.Empty<object>() });
             var users = (await repo.GetUsersAsync(ids, ct)).Values.Where(u => u.IsActive).ToList();
 
-            // The form's own appointment is not a clash with itself.
-            DateTime? ownStart = null, ownEnd = null;
+            // The form's own appointment (every day of it) is not a clash with itself.
+            var own = new HashSet<(DateTime, DateTime)>();
             if (excludeFormId is { } fid && await repo.GetFormContextAsync(fid, ct) is { } fctx
                 && FormOutlookMapping.Parse(fctx.OutlookJson) is { Enabled: true } map)
             {
                 var appt = CalendarSyncService.Read(map, FormDefinition.Parse(fctx.SnapshotJson),
                     global::System.Text.Json.Nodes.JsonNode.Parse(fctx.AnswersJson) as global::System.Text.Json.Nodes.JsonObject ?? new(), fctx);
-                ownStart = appt?.StartUtc;
-                ownEnd = appt?.EndUtc;
+                foreach (var d in appt?.Days ?? Array.Empty<CalendarDay>()) own.Add((d.StartUtc, d.EndUtc));
             }
 
             try
@@ -75,7 +74,7 @@ public static class CalendarEndpoints
                         reachable = schedule.ContainsKey(u.Email),
                         items = (schedule.TryGetValue(u.Email, out var items) ? items : Array.Empty<CalendarBusyItem>())
                             .Where(i => i.EndUtc > from && i.StartUtc < to)
-                            .Where(i => !(ownStart == i.StartUtc && ownEnd == i.EndUtc))
+                            .Where(i => !own.Contains((i.StartUtc, i.EndUtc)))
                             .OrderBy(i => i.StartUtc)
                             .Select(i => new
                             {
@@ -144,6 +143,7 @@ public static class CalendarEndpoints
         id = r.Id,
         userId = r.UserId,
         userName = r.UserName,
+        slot = r.Slot,
         isTeams = r.IsTeams,
         status = r.Status,
         webLink = r.WebLink,

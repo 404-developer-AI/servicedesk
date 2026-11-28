@@ -97,7 +97,19 @@ export interface FormOutlookMapping {
   messageFieldId?: string | null;
   attachmentsFieldId?: string | null;
   shareAttachmentsFieldId?: string | null;
+  /** v0.1.68 — further days of a multi-day appointment (each its own start + end). */
+  extraDays?: FormOutlookDay[] | null;
 }
+
+/// v0.1.68 — one extra day: a DateTime start and a DateTime end (or a
+/// Duration that counts from that start).
+export interface FormOutlookDay {
+  startFieldId: string | null;
+  endFieldId: string | null;
+}
+
+/// Same cap as the server (FormOutlookMapping.MaxExtraDays).
+export const MAX_EXTRA_DAYS = 9;
 
 /// Stored shapes of the v0.1.61 field types.
 export type AgentAnswer = { id: string; name: string; organizer?: boolean };
@@ -216,6 +228,8 @@ export interface FormCalendarEvent {
   id: string;
   userId: string;
   userName: string;
+  /** v0.1.68 — day of the appointment: 0 = the first, n = extra day n. */
+  slot: number;
   isTeams: boolean;
   status: "Pending" | "Synced" | "Failed" | "CancelPending" | "Cancelled";
   webLink: string | null;

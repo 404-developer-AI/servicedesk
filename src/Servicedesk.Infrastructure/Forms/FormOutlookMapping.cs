@@ -59,6 +59,17 @@ public sealed class FormOutlookMapping
     [JsonPropertyName("shareAttachmentsFieldId")]
     public Guid? ShareAttachmentsFieldId { get; set; }
 
+    /// v0.1.68 — further days of a multi-day appointment, each its own start
+    /// (DateTime) and end (DateTime, or a Duration counting from that start).
+    /// Every complete day becomes its own appointment per technician (or its
+    /// own Teams meeting); an empty or hidden day is simply not planned.
+    [JsonPropertyName("extraDays")]
+    public List<FormOutlookDay>? ExtraDays { get; set; }
+
+    /// Ceiling on extra days per template (a sanity cap, not a tunable: the
+    /// template author decides how many days the form offers).
+    public const int MaxExtraDays = 9;
+
     public static FormOutlookMapping? Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -68,19 +79,40 @@ public sealed class FormOutlookMapping
 
     public string ToJson() => JsonSerializer.Serialize(this, FormDefinition.JsonOptions);
 
-    /// The appointment's start and end from the answers. The end is a DateTime
-    /// field, or start + duration for a Duration end field. One rule for the
-    /// save check and the calendar sync.
+    /// The appointment's start and end from the answers (the first day). The
+    /// end is a DateTime field, or start + duration for a Duration end field.
     public (DateTime? Start, DateTime? End) ReadTimes(FormDefinition def, JsonObject answers)
+        => ReadPair(def, answers, StartFieldId, EndFieldId);
+
+    /// v0.1.68 — every day of the appointment: slot 0 = the first day, slot
+    /// n = extra day n. Days whose fields are not on this form (a snapshot
+    /// from before the day was added) are left out. One rule for the save
+    /// check, the calendar sync and the availability check.
+    public IReadOnlyList<(int Slot, Guid? EndFieldId, DateTime? Start, DateTime? End)> ReadDays(FormDefinition def, JsonObject answers)
+    {
+        var (s0, e0) = ReadTimes(def, answers);
+        var days = new List<(int, Guid?, DateTime?, DateTime?)> { (0, EndFieldId, s0, e0) };
+        var extra = ExtraDays ?? new List<FormOutlookDay>();
+        for (var i = 0; i < extra.Count; i++)
+        {
+            var d = extra[i];
+            if (!def.Fields.Any(f => f.Id == d.StartFieldId) || !def.Fields.Any(f => f.Id == d.EndFieldId)) continue;
+            var (s, e) = ReadPair(def, answers, d.StartFieldId, d.EndFieldId);
+            days.Add((i + 1, d.EndFieldId, s, e));
+        }
+        return days;
+    }
+
+    private static (DateTime? Start, DateTime? End) ReadPair(FormDefinition def, JsonObject answers, Guid? startId, Guid? endId)
     {
         FormField? Field(Guid? id) => id is { } g ? def.Fields.FirstOrDefault(f => f.Id == g) : null;
-        var startField = Field(StartFieldId);
+        var startField = Field(startId);
         var start = startField is null ? null : FormRenderer.ReadUtc(answers[startField.Id.ToString()]);
-        var endField = Field(EndFieldId);
+        var endField = Field(endId);
         DateTime? end = endField switch
         {
             null => null,
-            { Type: FormFieldType.Duration } d => d.DurationFrom == StartFieldId ? FormRenderer.DurationEndUtc(def, d, answers) : null,
+            { Type: FormFieldType.Duration } d => d.DurationFrom == startId ? FormRenderer.DurationEndUtc(def, d, answers) : null,
             _ => FormRenderer.ReadUtc(answers[endField.Id.ToString()]),
         };
         return (start, end);
@@ -113,8 +145,24 @@ public sealed class FormOutlookMapping
                   ?? Check(ShareAttachmentsFieldId, "share-attachments", FormFieldType.Checkbox);
         if (err is not null) return err;
 
+        var extra = ExtraDays ?? new List<FormOutlookDay>();
+        if (extra.Count > MaxExtraDays) return $"Outlook appointment: at most {MaxExtraDays} extra days.";
+        for (var i = 0; i < extra.Count; i++)
+        {
+            var day = $"day {i + 2}";
+            var d = extra[i];
+            if (Enabled && (d.StartFieldId is null || d.EndFieldId is null))
+                return $"Outlook appointment: choose the start and end fields of {day}.";
+            if ((Check(d.StartFieldId, $"{day} start", FormFieldType.DateTime)
+                 ?? Check(d.EndFieldId, $"{day} end", FormFieldType.DateTime, FormFieldType.Duration)) is { } dayErr)
+                return dayErr;
+            if (d.EndFieldId is { } de && byId[de] is { Type: FormFieldType.Duration } dd && dd.DurationFrom != d.StartFieldId)
+                return $"Outlook appointment: the duration used as the end of {day} must count from its start field.";
+        }
+
         var mapped = new[] { TitleFieldId, StartFieldId, EndFieldId, TechniciansFieldId, AddressFieldId,
                              TeamsFieldId, InviteesFieldId, MessageFieldId, AttachmentsFieldId, ShareAttachmentsFieldId }
+            .Concat(extra.SelectMany(d => new[] { d.StartFieldId, d.EndFieldId }))
             .Where(x => x.HasValue).Select(x => x!.Value).ToList();
         if (mapped.Count != mapped.Distinct().Count())
             return "Outlook appointment: a field can feed only one appointment property.";
@@ -134,4 +182,14 @@ public sealed class FormOutlookMapping
             return "Outlook appointment: invitees need a Teams meeting checkbox.";
         return null;
     }
+}
+
+/// v0.1.68 — one extra day of a multi-day Outlook appointment.
+public sealed class FormOutlookDay
+{
+    [JsonPropertyName("startFieldId")]
+    public Guid? StartFieldId { get; set; }
+
+    [JsonPropertyName("endFieldId")]
+    public Guid? EndFieldId { get; set; }
 }

@@ -19,6 +19,8 @@ public sealed class CalendarEventRow
     public Guid FormId { get; set; }
     public Guid TicketId { get; set; }
     public Guid UserId { get; set; }
+    /// v0.1.68 — which day of the appointment: 0 = the first, n = extra day n.
+    public int Slot { get; set; }
     public bool IsTeams { get; set; }
     public string Status { get; set; } = CalendarEventStatus.Pending;
     public bool Recreate { get; set; }
@@ -56,8 +58,8 @@ public sealed class CalendarFormContext
 
 public sealed record CalendarUser(Guid Id, string Email, string Name, string? CalendarId, bool IsActive);
 
-/// The desired appointment for one user on a form.
-public sealed record CalendarPlanEntry(Guid UserId, bool IsTeams);
+/// The desired appointment for one user on one day of a form.
+public sealed record CalendarPlanEntry(Guid UserId, int Slot, bool IsTeams);
 
 public interface ICalendarSyncRepository
 {
@@ -90,7 +92,7 @@ public sealed class CalendarSyncRepository : ICalendarSyncRepository
 
     private const string RowSelect = """
         SELECT e.id AS Id, e.form_id AS FormId, e.ticket_id AS TicketId, e.user_id AS UserId,
-               e.is_teams AS IsTeams, e.status AS Status, e.recreate AS Recreate,
+               e.slot AS Slot, e.is_teams AS IsTeams, e.status AS Status, e.recreate AS Recreate,
                e.graph_event_id AS GraphEventId, e.ical_uid AS ICalUId, e.web_link AS WebLink, e.join_url AS JoinUrl,
                e.synced_version AS SyncedVersion, e.synced_attachments AS SyncedAttachments,
                e.attempts AS Attempts, e.next_attempt_utc AS NextAttemptUtc, e.last_error AS LastError,
@@ -122,7 +124,7 @@ public sealed class CalendarSyncRepository : ICalendarSyncRepository
     {
         await using var c = await _ds.OpenConnectionAsync(ct);
         var rows = await c.QueryAsync<CalendarEventRow>(new CommandDefinition(
-            RowSelect + " WHERE e.form_id = @formId ORDER BY e.created_utc, e.id", new { formId }, cancellationToken: ct));
+            RowSelect + " WHERE e.form_id = @formId ORDER BY e.slot, e.created_utc, e.id", new { formId }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -142,14 +144,14 @@ public sealed class CalendarSyncRepository : ICalendarSyncRepository
     {
         await using var c = await _ds.OpenConnectionAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
-        var existing = (await c.QueryAsync<(Guid Id, Guid UserId, bool IsTeams, string? GraphEventId, string Status)>(
+        var existing = (await c.QueryAsync<(Guid Id, Guid UserId, int Slot, bool IsTeams, string? GraphEventId, string Status)>(
             new CommandDefinition("""
-                SELECT id, user_id, is_teams, graph_event_id, status
+                SELECT id, user_id, slot, is_teams, graph_event_id, status
                 FROM ticket_form_calendar_events WHERE form_id = @formId FOR UPDATE
                 """, new { formId }, tx, cancellationToken: ct))).ToList();
 
-        var wanted = plan.ToDictionary(p => p.UserId);
-        foreach (var row in existing.Where(r => !wanted.ContainsKey(r.UserId)))
+        var wanted = plan.Select(p => (p.UserId, p.Slot)).ToHashSet();
+        foreach (var row in existing.Where(r => !wanted.Contains((r.UserId, r.Slot))))
         {
             if (row.Status == CalendarEventStatus.Cancelled) continue;
             if (row.GraphEventId is null)
@@ -165,14 +167,14 @@ public sealed class CalendarSyncRepository : ICalendarSyncRepository
 
         foreach (var p in plan)
         {
-            var row = existing.FirstOrDefault(r => r.UserId == p.UserId);
+            var row = existing.FirstOrDefault(r => r.UserId == p.UserId && r.Slot == p.Slot);
             if (row.Id == Guid.Empty)
             {
                 await c.ExecuteAsync(new CommandDefinition("""
-                    INSERT INTO ticket_form_calendar_events (form_id, ticket_id, user_id, is_teams, status)
-                    VALUES (@formId, @ticketId, @userId, @isTeams, 'Pending')
-                    ON CONFLICT (form_id, user_id) DO NOTHING
-                    """, new { formId, ticketId, userId = p.UserId, isTeams = p.IsTeams }, tx, cancellationToken: ct));
+                    INSERT INTO ticket_form_calendar_events (form_id, ticket_id, user_id, slot, is_teams, status)
+                    VALUES (@formId, @ticketId, @userId, @slot, @isTeams, 'Pending')
+                    ON CONFLICT (form_id, user_id, slot) DO NOTHING
+                    """, new { formId, ticketId, userId = p.UserId, slot = p.Slot, isTeams = p.IsTeams }, tx, cancellationToken: ct));
                 continue;
             }
             // A Teams meeting can't become a plain appointment in place (or

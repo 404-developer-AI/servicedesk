@@ -40,6 +40,8 @@ export function FormCalendarStatus({ formId, ticketId }: { formId: string; ticke
   const rows = (status.data ?? []).filter((e) => e.status !== "Cancelled" || e.webLink);
   if (rows.length === 0) return null;
   const failed = rows.filter((e) => e.status === "Failed");
+  // v0.1.68 — a multi-day appointment names the day on every row.
+  const multiDay = rows.some((e) => e.slot > 0);
 
   return (
     <section className="sd-form-calendar mb-4 rounded-lg border border-glass-strong bg-glass px-4 py-3">
@@ -55,6 +57,7 @@ export function FormCalendarStatus({ formId, ticketId }: { formId: string; ticke
       <ul className="mt-2 space-y-1.5">
         {rows.map((e) => (
           <li key={e.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+            {multiDay && <span className="text-muted-foreground">Day {e.slot + 1} ·</span>}
             <span className="font-medium text-foreground">{e.userName}</span>
             {e.isTeams && <span className="text-muted-foreground">· Teams organizer</span>}
             <span className={cn(

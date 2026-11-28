@@ -11,11 +11,15 @@ using Servicedesk.Infrastructure.Storage;
 
 namespace Servicedesk.Infrastructure.Calendar;
 
-/// What a form's mapping + answers say the appointment(s) should be.
+/// One day of an appointment: slot 0 = the first day, n = extra day n.
+public sealed record CalendarDay(int Slot, DateTime StartUtc, DateTime EndUtc);
+
+/// What a form's mapping + answers say the appointment(s) should be. A
+/// multi-day appointment (v0.1.68) has one entry per complete day; each day
+/// is its own Outlook event per technician (or its own Teams meeting).
 public sealed record CalendarAppointment(
     string Title,
-    DateTime StartUtc,
-    DateTime EndUtc,
+    IReadOnlyList<CalendarDay> Days,
     IReadOnlyList<(Guid Id, string Name, bool Organizer)> Technicians,
     string Address,
     bool IsTeams,
@@ -140,8 +144,9 @@ public sealed class CalendarSyncService : ICalendarSyncService
         return n;
     }
 
-    /// The desired rows: a Teams meeting = one row for the organizer; a plain
-    /// appointment = one row per technician. No times or no technicians = none.
+    /// The desired rows, per day: a Teams meeting = one row for the organizer;
+    /// a plain appointment = one row per technician. No times or no
+    /// technicians = none.
     public static IReadOnlyList<CalendarPlanEntry> Plan(CalendarAppointment? appt)
     {
         if (appt is null || appt.Technicians.Count == 0) return Array.Empty<CalendarPlanEntry>();
@@ -149,13 +154,14 @@ public sealed class CalendarSyncService : ICalendarSyncService
         {
             var organizer = appt.Technicians.FirstOrDefault(t => t.Organizer);
             if (organizer.Id == Guid.Empty) organizer = appt.Technicians[0];
-            return new[] { new CalendarPlanEntry(organizer.Id, true) };
+            return appt.Days.Select(d => new CalendarPlanEntry(organizer.Id, d.Slot, true)).ToList();
         }
-        return appt.Technicians.Select(t => new CalendarPlanEntry(t.Id, false)).ToList();
+        return appt.Days.SelectMany(d => appt.Technicians.Select(t => new CalendarPlanEntry(t.Id, d.Slot, false))).ToList();
     }
 
     /// Reads the mapped answers. Null when the appointment is not complete
-    /// (no start/end, end not after start).
+    /// (no start/end on the first day, end not after start). Extra days are
+    /// included only when complete and ending after they start.
     public static CalendarAppointment? Read(FormOutlookMapping m, FormDefinition def, JsonObject answers, CalendarFormContext ctx)
     {
         JsonNode? A(Guid? id) => id is { } g && def.Fields.Any(f => f.Id == g) ? answers[g.ToString()] : null;
@@ -166,8 +172,12 @@ public sealed class CalendarSyncService : ICalendarSyncService
         }
         bool Bool(Guid? id) => A(id) is JsonValue v && v.GetValueKind() == JsonValueKind.True;
 
-        var (start, end) = m.ReadTimes(def, answers);
-        if (start is null || end is null || end <= start) return null;
+        var days = new List<CalendarDay>();
+        foreach (var (slot, _, start, end) in m.ReadDays(def, answers))
+        {
+            if (start is { } s && end is { } e && e > s) days.Add(new CalendarDay(slot, s, e));
+            else if (slot == 0) return null;
+        }
 
         var techs = new List<(Guid, string, bool)>();
         switch (A(m.TechniciansFieldId))
@@ -198,7 +208,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
         var isTeams = Bool(m.TeamsFieldId);
         return new CalendarAppointment(
             title.Length > 250 ? title[..250] : title,
-            start.Value, end.Value, techs,
+            days, techs,
             isTeams ? string.Empty : Text(m.AddressFieldId).Replace("\n", ", "),
             isTeams,
             isTeams ? invitees : Array.Empty<CalendarAttendee>(),
@@ -266,9 +276,10 @@ public sealed class CalendarSyncService : ICalendarSyncService
         var appt = ctx is null || mapping is null || !mapping.Enabled || ctx.Deleted
             ? null
             : Read(mapping, def!, ParseAnswers(ctx.AnswersJson), ctx);
-        if (appt is null)
+        var day = appt?.Days.FirstOrDefault(d => d.Slot == row.Slot);
+        if (appt is null || day is null)
         {
-            // The form no longer describes an appointment: nothing to write.
+            // The form no longer describes this appointment (day): nothing to write.
             if (row.GraphEventId is not null)
                 await _graph.CancelEventAsync(row.UserEmail, row.GraphEventId, row.IsTeams, "This appointment was cancelled in the servicedesk.", ct);
             await _repo.MarkCancelledAsync(row.Id, ct);
@@ -287,7 +298,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
             row.GraphEventId = null;
         }
 
-        var spec = await BuildSpecAsync(row, appt, ctx!, def!, ct);
+        var spec = await BuildSpecAsync(row, appt, day, ctx!, def!, ct);
         var result = row.GraphEventId is null
             ? await _graph.CreateEventAsync(row.UserEmail, row.CalendarId, spec, ct)
             : await _graph.UpdateEventAsync(row.UserEmail, row.GraphEventId, spec, ct);
@@ -320,7 +331,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
     }
 
     private async Task<CalendarEventSpec> BuildSpecAsync(
-        CalendarEventRow row, CalendarAppointment appt, CalendarFormContext ctx, FormDefinition def, CancellationToken ct)
+        CalendarEventRow row, CalendarAppointment appt, CalendarDay day, CalendarFormContext ctx, FormDefinition def, CancellationToken ct)
     {
         var tz = await HealthTimeFormat.ResolveDisplayZoneAsync(_settings, ct);
         var baseUrl = (await StringAsync(SettingKeys.App.PublicBaseUrl, string.Empty, ct)).TrimEnd('/');
@@ -346,6 +357,8 @@ public sealed class CalendarSyncService : ICalendarSyncService
             var others = appt.Technicians.Where(t => t.Id != row.UserId).Select(t => t.Name).Where(n => n.Length > 0).ToList();
             if (!appt.IsTeams && others.Count > 0)
                 sb.Append("<p>Together with ").Append(E(string.Join(", ", others))).Append(".</p>");
+            if (appt.Days.Count > 1)
+                sb.Append("<p>").Append(E(MultiDayLine(appt.Days, day, tz))).Append("</p>");
             sb.Append(note);
             body = sb.ToString();
         }
@@ -359,12 +372,29 @@ public sealed class CalendarSyncService : ICalendarSyncService
         }
 
         return new CalendarEventSpec(
-            appt.Title, body, appt.StartUtc, appt.EndUtc, appt.Address, appt.IsTeams,
+            appt.Title, body, day.StartUtc, day.EndUtc, appt.Address, appt.IsTeams,
             attendees.DistinctBy(a => a.Email.ToLowerInvariant()).ToList(),
             await StringAsync(SettingKeys.Calendar.ShowAs, "busy", ct),
             Math.Clamp(await IntAsync(SettingKeys.Calendar.ReminderMinutes, 15, ct), 0, 10080),
             await StringAsync(SettingKeys.Calendar.Category, string.Empty, ct),
             row.Id.ToString("N"));
+    }
+
+    /// "Day 2 of 3 — Tue 02/12 09:00–17:00, Wed 03/12 09:00–12:00, …": every
+    /// day's appointment says that the job spans several days (server zone).
+    public static string MultiDayLine(IReadOnlyList<CalendarDay> days, CalendarDay day, TimeZoneInfo tz)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        DateTime L(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz);
+        string Span(CalendarDay d)
+        {
+            var (s, e) = (L(d.StartUtc), L(d.EndUtc));
+            var end = e.Date == s.Date ? e.ToString("HH:mm", inv) : e.ToString("ddd dd/MM HH:mm", inv);
+            return $"{s.ToString("ddd dd/MM HH:mm", inv)}–{end}";
+        }
+        var ordered = days.OrderBy(d => d.StartUtc).ToList();
+        var n = ordered.FindIndex(d => d.Slot == day.Slot) + 1;
+        return $"Day {n} of {ordered.Count} — {string.Join(", ", ordered.Select(Span))}";
     }
 
     private async Task<IReadOnlyList<CalendarFile>> LoadFilesAsync(IReadOnlyList<Guid> ids, CancellationToken ct)

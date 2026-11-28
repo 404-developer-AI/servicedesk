@@ -20,7 +20,7 @@ A self-hosted helpdesk for IT service teams. One install per organisation, on a 
 - Group tags: @@-tag a group of agents; the group shares one tag until a member acknowledges it, or — for groups set to personal acknowledgement — until every member has marked it as read. Hovering a tag in the sidebar shows the full note it sits in.
 - Follow tickets: followed tickets are listed in the sidebar, marked as soon as something happens on them, and can carry a personal note on why you follow them.
 - A back office work list for forms that need follow-up: open the ticket on top of the list, see who is working on what, mark a form handled with a note, and let triggers decide what happens on the ticket.
-- Optional Outlook calendar planning from forms: appointments per technician or a Teams meeting with invitees, with a live double-booking check (Microsoft 365, `Calendars.ReadWrite` application permission).
+- Optional Outlook calendar planning from forms: appointments per technician or a Teams meeting with invitees, over one or several days, with a live double-booking check (Microsoft 365, `Calendars.ReadWrite` application permission).
 - Views can split their tickets into tabs per category.
 - Project tickets that group related tickets, with their logged time rolled up.
 - Campaigns: mail many tickets at once — for example a planned-maintenance request — with one personalised mail per ticket, sent from that ticket. Schedule a round for later, let customers approve, decline or ask for another moment through a link in the mail, follow up who answered, and let tickets wait for the customer until a pending date.

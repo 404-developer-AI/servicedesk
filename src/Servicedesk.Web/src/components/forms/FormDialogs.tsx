@@ -33,7 +33,8 @@ import {
   draftFromAnswers, draftToInput, durationEndIso, durationEndIsoFromAnswers, durationEndLabel, emptyDraft, isFieldShown,
   shortTextSegments, validateDraft, type FormDraft,
 } from "@/lib/formDraft";
-import { AppointmentAvailability } from "./AppointmentAvailability";
+import { DayAvailability } from "./AppointmentAvailability";
+import { appointmentDays, followStart, pickedTechnicians } from "./appointmentDays";
 import { FormCalendarStatus } from "./FormCalendarStatus";
 import { cn } from "@/lib/utils";
 import { composeTemplatesApi } from "@/lib/composeTemplates-api";
@@ -46,14 +47,6 @@ import { formFieldPickerItems } from "./formFieldPicker";
 /// server; the dialogs only render and collect.
 
 /* ─── shared form body ─── */
-
-/// v0.1.61 — the technicians picked in the mapped field (one or several).
-function pickedTechnicians(draft: FormDraft, fieldId: string | null | undefined): { id: string; organizer?: boolean }[] {
-  const v = fieldId ? draft[fieldId] : undefined;
-  if (v?.kind === "agents") return v.value;
-  if (v?.kind === "ref" && v.value) return [v.value];
-  return [];
-}
 
 function FormBody({
   fields,
@@ -82,25 +75,13 @@ function FormBody({
   const teams = outlook?.teamsFieldId ? draft[outlook.teamsFieldId] : undefined;
   const organizerMode = teams?.kind === "bool" && teams.value === true;
   const zone = useServerTimeZone();
-  const startV = outlook?.startFieldId ? draft[outlook.startFieldId] : undefined;
-  const endV = outlook?.endFieldId ? draft[outlook.endFieldId] : undefined;
-  const endField = outlook?.endFieldId ? fields.find((x) => x.id === outlook.endFieldId) : undefined;
-  const startUtc = startV?.kind === "datetime" ? startV.value : null;
-  // The end is a DateTime field, or start + duration for a Duration end field.
-  const endUtc = endField?.type === "Duration"
-    ? durationEndIso(endField, draft)
-    : endV?.kind === "datetime" ? endV.value : null;
+  // Every day of the appointment (v0.1.68: extra days too).
+  const days = appointmentDays(outlook);
   const techIds = pickedTechnicians(draft, outlook?.techniciansFieldId).map((t) => t.id);
 
   const change = (f: FormField, v: FormDraft[string]) => setDraft((d) => {
     const next = { ...d, [f.id]: v };
-    // A start picked while the end is still empty: the end follows (1 hour),
-    // so the agent only adjusts it when the intervention is longer.
-    if (outlook?.startFieldId === f.id && outlook.endFieldId && v.kind === "datetime" && v.value) {
-      const end = d[outlook.endFieldId];
-      if (end?.kind === "datetime" && !end.value)
-        next[outlook.endFieldId] = { kind: "datetime", value: new Date(Date.parse(v.value) + 60 * 60_000).toISOString() };
-    }
+    followStart(days, f.id, d, next);
     // Same for a duration that counts from this start: 1 hour until changed.
     if (f.type === "DateTime" && v.kind === "datetime" && v.value) {
       for (const dur of fields) {
@@ -125,8 +106,8 @@ function FormBody({
           picker={picker}
           organizerMode={outlook?.techniciansFieldId === f.id && organizerMode}
           below={<FieldBelow field={f} draft={draft} zone={zone}
-            availability={checkAvailability && outlook?.endFieldId === f.id
-              ? <AppointmentAvailability userIds={techIds} startUtc={startUtc} endUtc={endUtc} excludeFormId={formId} />
+            availability={checkAvailability && days.some((x) => x.endFieldId === f.id)
+              ? <DayAvailability day={days.find((x) => x.endFieldId === f.id)!} fields={fields} draft={draft} userIds={techIds} formId={formId} />
               : null} />}
           onChange={(v) => change(f, v)}
         />
