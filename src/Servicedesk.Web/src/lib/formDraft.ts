@@ -2,6 +2,7 @@ import { z } from "zod";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dateFormat";
 import type {
   AgentAnswer,
+  AppointmentDayAnswer,
   AttachmentAnswer,
   InviteeAnswer,
   ArticleRowAnswer,
@@ -22,6 +23,8 @@ import { substituteFormDefault } from "@/lib/composeTokens";
 /// snapshot and is the authority.
 
 export type ArticleDraftRow = { key: string; articleId: string; code: string; name: string; quantity: string };
+/// v0.1.69 — one extra day of an appointment: ISO start + "h:mm" duration.
+export type DayDraftRow = { key: string; start: string | null; duration: string };
 
 export type DraftValue =
   /// `orders`: Adsolut orders picked through `::` in a short text field.
@@ -40,7 +43,9 @@ export type DraftValue =
   /// v0.1.61 — people to invite: contacts and/or free e-mail addresses.
   | { kind: "invitees"; value: InviteeAnswer[] }
   /// v0.1.61 — files uploaded to the ticket for this form.
-  | { kind: "files"; value: AttachmentAnswer[] };
+  | { kind: "files"; value: AttachmentAnswer[] }
+  /// v0.1.69 — extra days of a multi-day appointment.
+  | { kind: "days"; value: DayDraftRow[] };
 
 /// v0.1.61 — "show when": a field is shown (and validated, and sent) only
 /// while its controlling checkbox is ticked — or, with showWhenUnchecked,
@@ -203,6 +208,9 @@ export function emptyDraft(fields: FormField[], tokens?: Record<string, string>)
       case "Attachments":
         d[f.id] = { kind: "files", value: [] };
         break;
+      case "AppointmentDays":
+        d[f.id] = { kind: "days", value: [] };
+        break;
       case "Address":
         d[f.id] = { kind: "text", value: text(f.defaultValue) };
         break;
@@ -263,6 +271,14 @@ export function draftFromAnswers(fields: FormField[], answers: FormAnswers): For
       case "Attachments":
         d[f.id] = { kind: "files", value: Array.isArray(v) ? (v as AttachmentAnswer[]) : [] };
         break;
+      case "AppointmentDays":
+        d[f.id] = {
+          kind: "days",
+          value: (Array.isArray(v) ? (v as AppointmentDayAnswer[]) : []).map((x, n) => ({
+            key: `d${n}`, start: x.start, duration: minutesToDuration(x.minutes),
+          })),
+        };
+        break;
       case "DateTime":
         d[f.id] = { kind: "datetime", value: typeof v === "string" ? v : null };
         break;
@@ -314,6 +330,7 @@ function clearValue(v: DraftValue | undefined): DraftValue {
     case "agents": return { kind: "agents", value: [] };
     case "invitees": return { kind: "invitees", value: [] };
     case "files": return { kind: "files", value: [] };
+    case "days": return { kind: "days", value: [] };
     case "html": return { kind: "html", value: "" };
     default: return { kind: "text", value: "" };
   }
@@ -382,6 +399,9 @@ function fieldSchema(f: FormField): z.ZodType<DraftValue> {
         .refine((v) => (v as { value: InviteeAnswer[] }).value.every((p) => !!p.contactId || isEmail(p.email)), { message: "Check the e-mail addresses." });
     case "Attachments":
       return z.custom<DraftValue>((v) => !req || (v as { value: AttachmentAnswer[] }).value.length > 0, { message: "Add at least one file." });
+    case "AppointmentDays":
+      return z.custom<DraftValue>((v) => (v as { value: DayDraftRow[] }).value
+        .every((r) => !!r.start && (parseDuration(r.duration) ?? 0) > 0), { message: "Every day needs a start and a duration." });
     case "Article":
       return z.custom<DraftValue>((v) => {
         const rows = (v as { value: ArticleDraftRow[] }).value;
@@ -473,6 +493,10 @@ export function draftToInput(fields: FormField[], draft: FormDraft): FormAnswers
         break;
       case "files":
         if (v.value.length > 0) out[f.id] = v.value.map((a) => a.id);
+        break;
+      case "days":
+        if (v.value.length > 0)
+          out[f.id] = v.value.map((r) => ({ start: r.start ?? "", minutes: parseDuration(r.duration) ?? 0 }));
         break;
     }
   }

@@ -1,52 +1,63 @@
 import { describe, expect, it } from "vitest";
 import type { FormField, FormOutlookMapping } from "@/lib/forms-api";
-import type { FormDraft } from "@/lib/formDraft";
-import { outlookProblems, pruneOutlook, usedFieldIds } from "@/pages/settings/templates/outlookMapping";
-import { appointmentDays, dayTimes, followStart } from "./appointmentDays";
+import { draftFromAnswers, draftToInput, emptyDraft, validateDraft, type DayDraftRow, type DraftValue, type FormDraft } from "@/lib/formDraft";
+import { outlookProblems, usedFieldIds } from "@/pages/settings/templates/outlookMapping";
+import { extraDayTimes, followAppointment } from "./appointmentDays";
+import { displayValue } from "./formAnswerDisplay";
 
 const field = (id: string, type: FormField["type"], extra: Partial<FormField> = {}) =>
   ({ id, type, label: id, help: "", required: false, width: "full", defaultValue: "", ...extra }) as FormField;
 
 const fields = [
-  field("start", "DateTime"), field("end", "DateTime"),
-  field("start2", "DateTime"), field("dur2", "Duration", { durationFrom: "start2" }),
+  field("start", "DateTime"), field("dur", "Duration", { durationFrom: "start" }), field("days", "AppointmentDays", { maxRows: 4 }),
 ];
 
+const rows = (v: DraftValue | undefined): DayDraftRow[] => (v?.kind === "days" ? v.value : []);
+
 const mapping: FormOutlookMapping = {
-  enabled: true, titleFieldId: "t", startFieldId: "start", endFieldId: "end", techniciansFieldId: "techs",
-  extraDays: [{ startFieldId: "start2", endFieldId: "dur2" }],
+  enabled: true, titleFieldId: "t", startFieldId: "start", endFieldId: "dur", techniciansFieldId: "techs",
+  extraDaysFieldId: "days",
 };
 
-describe("multi-day appointments (v0.1.68)", () => {
-  it("lists the first day and every complete extra day", () => {
-    expect(appointmentDays(mapping)).toEqual([
-      { startFieldId: "start", endFieldId: "end" },
-      { startFieldId: "start2", endFieldId: "dur2" },
-    ]);
-    expect(appointmentDays({ ...mapping, extraDays: [{ startFieldId: "start2", endFieldId: null }] })).toHaveLength(1);
+describe("multi-day appointments (v0.1.69)", () => {
+  it("starts with one day and sends nothing for the extra days", () => {
+    const d = emptyDraft(fields);
+    expect(d.days).toEqual({ kind: "days", value: [] });
+    expect(draftToInput(fields, d).days).toBeUndefined();
   });
 
-  it("reads an extra day's end from its duration", () => {
-    const draft: FormDraft = {
-      start2: { kind: "datetime", value: "2030-12-03T08:00:00.000Z" },
-      dur2: { kind: "text", value: "4:00" },
+  it("pre-fills an added day one day after the day before, same time and duration", () => {
+    const before: FormDraft = {
+      ...emptyDraft(fields),
+      start: { kind: "datetime", value: "2030-12-02T08:00:00.000Z" },
+      dur: { kind: "text", value: "8:00" },
     };
-    expect(dayTimes({ startFieldId: "start2", endFieldId: "dur2" }, fields, draft))
-      .toEqual({ startUtc: "2030-12-03T08:00:00.000Z", endUtc: "2030-12-03T12:00:00.000Z" });
+    const next: FormDraft = { ...before, days: { kind: "days", value: [{ key: "a", start: null, duration: "" }] } };
+    followAppointment(mapping, fields, "days", before, next);
+    expect(next.days).toEqual({ kind: "days", value: [{ key: "a", start: "2030-12-03T08:00:00.000Z", duration: "8:00" }] });
+
+    // A third day follows the second (which the agent shortened).
+    const before2: FormDraft = { ...next, days: { kind: "days", value: [{ key: "a", start: "2030-12-03T08:00:00.000Z", duration: "4:00" }] } };
+    const next2: FormDraft = { ...before2, days: { kind: "days", value: [...rows(before2.days), { key: "b", start: null, duration: "" }] } };
+    followAppointment(mapping, fields, "days", before2, next2);
+    expect(rows(next2.days)[1])
+      .toMatchObject({ start: "2030-12-04T08:00:00.000Z", duration: "4:00" });
   });
 
-  it("lets an empty end follow its own day's start", () => {
-    const before: FormDraft = { end: { kind: "datetime", value: "" } };
-    const next: FormDraft = { ...before, start: { kind: "datetime", value: "2030-12-02T08:00:00.000Z" } };
-    followStart(appointmentDays(mapping), "start", before, next);
-    expect(next.end).toEqual({ kind: "datetime", value: "2030-12-02T09:00:00.000Z" });
+  it("round-trips stored days, validates rows and shows them in the read view", () => {
+    const stored = [{ start: "2030-12-03T08:00:00Z", minutes: 240 }];
+    const d = draftFromAnswers(fields, { days: stored });
+    expect(draftToInput(fields, d).days).toEqual(stored);
+    expect(extraDayTimes(rows(d.days)[0])).toEqual({
+      startUtc: "2030-12-03T08:00:00Z", endUtc: "2030-12-03T12:00:00.000Z",
+    });
+    expect(validateDraft(fields, { ...d, days: { kind: "days", value: [{ key: "x", start: null, duration: "1:00" }] } }).days)
+      .toBe("Every day needs a start and a duration.");
+    expect(displayValue(fields[2], stored, "UTC")).toMatch(/^Day 2: .* \(4:00\)$/);
   });
 
-  it("counts extra-day fields as used and flags half or removed days", () => {
-    expect(usedFieldIds(mapping).has("dur2")).toBe(true);
-    expect(outlookProblems(mapping, fields).some((p) => p.includes("day 2"))).toBe(false);
-    const pruned = pruneOutlook(mapping, fields.filter((f) => f.id !== "dur2"));
-    expect(pruned.extraDays).toEqual([{ startFieldId: "start2", endFieldId: null }]);
-    expect(outlookProblems(pruned, fields)).toContain("Choose the start and end fields of day 2.");
+  it("maps the extra days field like any other property", () => {
+    expect(usedFieldIds(mapping).has("days")).toBe(true);
+    expect(outlookProblems(mapping, fields)).toEqual([]);
   });
 });

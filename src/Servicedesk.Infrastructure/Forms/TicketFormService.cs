@@ -310,9 +310,6 @@ public sealed class TicketFormService : ITicketFormService
             var day = slot == 0 ? "The appointment" : $"Day {slot + 1} of the appointment";
             if (start is not null && end is not null && end <= start)
                 throw new FormRejectedException(FormRejectCode.Invalid, $"{day} must end after it starts.", endFieldId);
-            // An extra day is planned only when it is complete: half a day is a mistake.
-            if (slot > 0 && (start is null) != (end is null))
-                throw new FormRejectedException(FormRejectCode.Invalid, $"{day} needs both a start and an end.", endFieldId);
         }
         if (ticket.IsProject && outlook.InviteesFieldId is { } inv
             && answers[inv.ToString()] is JsonArray people && people.Count > 0)

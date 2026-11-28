@@ -19,7 +19,6 @@ import {
   formApiError,
   ticketFormKeys,
   ticketFormsApi,
-  type FormAnswerValue,
   type FormAnswers,
   type FormField,
   type FormOutlookMapping,
@@ -33,8 +32,9 @@ import {
   draftFromAnswers, draftToInput, durationEndIso, durationEndIsoFromAnswers, durationEndLabel, emptyDraft, isFieldShown,
   shortTextSegments, validateDraft, type FormDraft,
 } from "@/lib/formDraft";
-import { DayAvailability } from "./AppointmentAvailability";
-import { appointmentDays, followStart, pickedTechnicians } from "./appointmentDays";
+import { AppointmentFieldAvailability } from "./AppointmentAvailability";
+import { followAppointment, pickedTechnicians } from "./appointmentDays";
+import { displayValue } from "./formAnswerDisplay";
 import { FormCalendarStatus } from "./FormCalendarStatus";
 import { cn } from "@/lib/utils";
 import { composeTemplatesApi } from "@/lib/composeTemplates-api";
@@ -75,13 +75,11 @@ function FormBody({
   const teams = outlook?.teamsFieldId ? draft[outlook.teamsFieldId] : undefined;
   const organizerMode = teams?.kind === "bool" && teams.value === true;
   const zone = useServerTimeZone();
-  // Every day of the appointment (v0.1.68: extra days too).
-  const days = appointmentDays(outlook);
   const techIds = pickedTechnicians(draft, outlook?.techniciansFieldId).map((t) => t.id);
 
   const change = (f: FormField, v: FormDraft[string]) => setDraft((d) => {
     const next = { ...d, [f.id]: v };
-    followStart(days, f.id, d, next);
+    followAppointment(outlook, fields, f.id, d, next);
     // Same for a duration that counts from this start: 1 hour until changed.
     if (f.type === "DateTime" && v.kind === "datetime" && v.value) {
       for (const dur of fields) {
@@ -106,8 +104,8 @@ function FormBody({
           picker={picker}
           organizerMode={outlook?.techniciansFieldId === f.id && organizerMode}
           below={<FieldBelow field={f} draft={draft} zone={zone}
-            availability={checkAvailability && days.some((x) => x.endFieldId === f.id)
-              ? <DayAvailability day={days.find((x) => x.endFieldId === f.id)!} fields={fields} draft={draft} userIds={techIds} formId={formId} />
+            availability={checkAvailability && outlook && (f.id === outlook.endFieldId || f.id === outlook.extraDaysFieldId)
+              ? <AppointmentFieldAvailability fieldId={f.id} outlook={outlook} fields={fields} draft={draft} userIds={techIds} formId={formId} />
               : null} />}
           onChange={(v) => change(f, v)}
         />
@@ -472,47 +470,6 @@ export function FormFillDialog({
 }
 
 /* ─── read view ─── */
-
-function displayValue(f: FormField, v: FormAnswerValue | undefined, zone: string | null): string {
-  if (v === undefined || v === null) return "";
-  switch (f.type) {
-    case "Checkbox":
-      return v === true ? "Yes" : "No";
-    case "Dropdown":
-      return f.options?.find((o) => o.id === v)?.label ?? String(v);
-    case "MultiSelect":
-    case "CheckboxGroup":
-      return (Array.isArray(v) ? (v as string[]) : []).map((id) => f.options?.find((o) => o.id === id)?.label ?? id).join(", ");
-    case "Date": {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));
-      return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v);
-    }
-    case "DateTime":
-      return formatDateTime(String(v), zone);
-    case "Duration": {
-      const n = Number(v);
-      return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
-    }
-    case "Agent":
-    case "Contact":
-    case "Queue": {
-      if (Array.isArray(v))
-        return (v as { name?: string; organizer?: boolean }[])
-          .map((a) => `${a.name ?? ""}${a.organizer ? " (organizer)" : ""}`).join(", ");
-      const r = v as { name?: string; email?: string };
-      return r.name && r.email ? `${r.name} · ${r.email}` : r.name || r.email || "";
-    }
-    case "ShortText":
-      return typeof v === "object" && !Array.isArray(v) && "text" in v ? (v as ShortTextOrdersAnswer).text : String(v);
-    case "Invitees":
-      return (Array.isArray(v) ? (v as { name?: string; email?: string }[]) : [])
-        .map((p) => (p.name && p.email ? `${p.name} · ${p.email}` : p.name || p.email || "")).join(", ");
-    case "Attachments":
-      return (Array.isArray(v) ? (v as { name?: string }[]) : []).map((a) => a.name ?? "").join(", ");
-    default:
-      return String(v);
-  }
-}
 
 export function FormAnswersView({ fields, answers }: { fields: FormField[]; answers: FormAnswers }) {
   const zone = useServerTimeZone();

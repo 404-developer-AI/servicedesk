@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarCheck2, Loader2 } from "lucide-react";
 import { useServerTimeZone } from "@/hooks/useServerTime";
 import { formatDateTime } from "@/lib/dateFormat";
-import { calendarApi, type FormField } from "@/lib/forms-api";
+import { calendarApi, type FormField, type FormOutlookMapping } from "@/lib/forms-api";
 import type { FormDraft } from "@/lib/formDraft";
-import { dayTimes, type AppointmentDayFields } from "./appointmentDays";
+import { dayTimes, extraDayTimes, firstDay } from "./appointmentDays";
 
 /// v0.1.61 — live double-booking check under the appointment's start: the
 /// picked technicians' Outlook free/busy for the chosen slot. Advice only —
@@ -79,11 +79,24 @@ export function AppointmentAvailability({ userIds, startUtc, endUtc, excludeForm
   );
 }
 
-/// v0.1.68 — the check for one day of a (multi-day) appointment, under that
-/// day's end field.
-export function DayAvailability({ day, fields, draft, userIds, formId }: {
-  day: AppointmentDayFields; fields: FormField[]; draft: FormDraft; userIds: string[]; formId?: string | null;
+/// The check under an appointment field: the first day under its end field,
+/// and one check per added day under the "Extra days" field (v0.1.69).
+export function AppointmentFieldAvailability({ fieldId, outlook, fields, draft, userIds, formId }: {
+  fieldId: string; outlook: FormOutlookMapping; fields: FormField[]; draft: FormDraft; userIds: string[]; formId?: string | null;
 }) {
-  const { startUtc, endUtc } = dayTimes(day, fields, draft);
-  return <AppointmentAvailability userIds={userIds} startUtc={startUtc} endUtc={endUtc} excludeFormId={formId} />;
+  const day1 = firstDay(outlook);
+  if (day1 && fieldId === day1.endFieldId) {
+    const { startUtc, endUtc } = dayTimes(day1, fields, draft);
+    return <AppointmentAvailability userIds={userIds} startUtc={startUtc} endUtc={endUtc} excludeFormId={formId} />;
+  }
+  const v = draft[fieldId];
+  if (fieldId !== outlook.extraDaysFieldId || v?.kind !== "days") return null;
+  return (
+    <>
+      {v.value.map((r) => {
+        const { startUtc, endUtc } = extraDayTimes(r);
+        return <AppointmentAvailability key={r.key} userIds={userIds} startUtc={startUtc} endUtc={endUtc} excludeFormId={formId} />;
+      })}
+    </>
+  );
 }

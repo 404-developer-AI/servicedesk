@@ -36,12 +36,14 @@ public static class FormFieldType
     /// v0.1.61 — people to invite: servicedesk contacts and/or free e-mail
     /// addresses (stored as {"contactId"?, "email", "name"} rows).
     public const string Invitees = "Invitees";
+    /// v0.1.69 — extra days of a multi-day Outlook appointment (FormAppointmentDays).
+    public const string AppointmentDays = "AppointmentDays";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         SectionHeader, ShortText, LongText, Number, Dropdown, MultiSelect, Checkbox,
         CheckboxGroup, Date, DateTime, Duration, Agent, Contact, Article, Queue,
-        Address, Attachments, Invitees,
+        Address, Attachments, Invitees, AppointmentDays,
     };
 
     public static bool HasOptions(string type) => type is Dropdown or MultiSelect or CheckboxGroup;
@@ -173,46 +175,6 @@ public sealed class FormFieldOption
     public string Label { get; set; } = string.Empty;
 }
 
-/// Field limits shared by the template validator and the answer validator.
-/// Admin-tunable caps live in <see cref="FormRuntimeSettings"/>; these are the
-/// absolute ceilings those settings are clamped to.
-public static class FormLimits
-{
-    public const int NameMax = 200;
-    /// v0.1.61 — label of the optional button next to the ticket title.
-    public const int HeaderButtonLabelMax = 40;
-    public const int DescriptionMax = 2000;
-    public const int LabelMax = 300;
-    public const int HelpMax = 1000;
-    public const int OptionLabelMax = 200;
-    public const int OptionIdMax = 40;
-    public const int OptionsMax = 100;
-    public const int ShortTextMax = 500;
-    /// Order references a short text answer may carry (`::` picks).
-    public const int ShortTextOrdersMax = 10;
-    public const int DeleteReasonMax = 1000;
-    public const int BackofficeNoteMax = 4000;
-    public const int DurationMaxMinutes = 100_000;
-    public const decimal NumberAbsMax = 1_000_000_000_000m;
-    public const int DecimalsMax = 6;
-
-    public const int HardMaxFields = 200;
-    public const int HardMaxArticleRows = 500;
-    public const int HardMaxLongText = 20_000;
-    public const int HardMaxPerTicket = 200;
-    public const int TriggerKeyMax = 40;
-    public const decimal HardMaxArticleQuantity = 10_000_000m;
-    /// v0.1.61
-    public const int AddressMax = 1000;
-    public const int AgentsMax = 20;
-    public const int InviteesMax = 100;
-    public const int InviteeNameMax = 200;
-    public const int EmailMax = 320;
-    public const int AttachmentsMax = 20;
-    /// Graph's upload-session ceiling for one appointment attachment.
-    public const int HardMaxAttachmentTotalMb = 150;
-}
-
 /// Validation + normalization of a template definition. Returns an English
 /// error message (surfaced verbatim by the API) or null.
 public static class FormTemplateValidator
@@ -328,7 +290,7 @@ public static class FormTemplateValidator
             else
             {
                 f.MinRows = null;
-                f.MaxRows = null;
+                f.MaxRows = f.Type == FormFieldType.AppointmentDays ? FormAppointmentDays.ClampMax(f.MaxRows) : null;
             }
 
             f.Multiple = f.Type == FormFieldType.Agent && f.Multiple == true ? true : null;
@@ -682,6 +644,8 @@ public static class FormAnswerValidator
                         System.Globalization.DateTimeStyles.AssumeUniversal, out var dt)) throw Bad("expected a date and time.");
                 return new DateTimeValue(dt.ToUniversalTime());
             }
+            case FormFieldType.AppointmentDays:
+                return FormAppointmentDays.Parse(f, node, Bad);
             case FormFieldType.Duration:
             {
                 int minutes;
@@ -878,6 +842,7 @@ public static class FormAnswerValidator
                 DateValue d => JsonValue.Create(d.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
                 DateTimeValue dt => JsonValue.Create(dt.Value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)),
                 DurationValue du => JsonValue.Create(du.Minutes),
+                FormAppointmentDays.Value ad => FormAppointmentDays.ToJson(ad),
                 AgentsValue av => new JsonArray(av.Ids.Select(id =>
                 {
                     var o2 = new JsonObject { ["id"] = id.ToString(), ["name"] = refs.Agents[id] };
@@ -1026,6 +991,8 @@ public static class FormRenderer
                     }));
                 case FormFieldType.Attachments:
                     return string.Join(", ", v.AsArray().OfType<JsonObject>().Select(a => Str(a["name"])));
+                case FormFieldType.AppointmentDays:
+                    return FormAppointmentDays.Display(v, formatDateTime);
                 case FormFieldType.Contact:
                 {
                     var name = v["name"]?.GetValue<string>() ?? string.Empty;

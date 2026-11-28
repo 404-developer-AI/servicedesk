@@ -3,18 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Inbox, Minus, Package, Plus, Search, Trash2, UserCircle, Users } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DateTimePicker } from "@/components/ui/datetime-picker";
-import { useServerNowMs, useServerOffsetMinutes, useServerTimeZone } from "@/hooks/useServerTime";
 import { userApi } from "@/lib/users-api";
 import { agentQueueApi } from "@/lib/queue-access-api";
 import { ticketFormsApi, type FormField } from "@/lib/forms-api";
-import { liveOrders, newRowKey, parseDuration, plainTextToHtml, type ArticleDraftRow, type DraftValue } from "@/lib/formDraft";
+import { liveOrders, newRowKey, plainTextToHtml, type ArticleDraftRow, type DraftValue } from "@/lib/formDraft";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import type { IntakeMentionItem } from "@/components/intake/IntakeMentionList";
 import { PlainTextPicker } from "./PlainTextPicker";
 import { pickerItemAsText } from "./formFieldPicker";
 import { cn } from "@/lib/utils";
 import { AgentsControl, AttachmentsControl, InviteesControl } from "./FormFieldInputsV61";
+import { DateTimeControl, DurationControl } from "./FormTimeControls";
+import { AppointmentDaysControl } from "./AppointmentDaysControl";
 import { useDebounced } from "@/hooks/useDebounced";
 
 /// v0.1.52 — one input per form field type. Shared by the fill dialog and the
@@ -235,6 +235,9 @@ function renderControl(
     case "Attachments":
       return <AttachmentsControl ticketId={ticketId} value={value?.kind === "files" ? value.value : []} disabled={disabled}
         invalid={invalid} maxTotalBytes={maxAttachmentBytes} onChange={(v) => onChange({ kind: "files", value: v })} />;
+    case "AppointmentDays":
+      return <AppointmentDaysControl field={f} value={value?.kind === "days" ? value.value : []} disabled={disabled}
+        invalid={invalid} onChange={(v) => onChange({ kind: "days", value: v })} />;
     case "Article":
       return <ArticleRowsControl field={f} ticketId={ticketId} rows={value?.kind === "articles" ? value.value : []}
         disabled={disabled} invalid={invalid} onChange={(rows) => onChange({ kind: "articles", value: rows })} />;
@@ -290,22 +293,6 @@ function CheckBox({ id, checked, onChange }: { id?: string; checked: boolean; on
         {checked && <Check className="h-3 w-3" strokeWidth={3} />}
       </span>
     </span>
-  );
-}
-
-/// `futureOnly` (v0.1.58): the field has a trigger key, so a trigger may use
-/// it as the pending till — past days are disabled; the server refuses a new
-/// or changed moment that is not in the future.
-function DateTimeControl({ value, onChange, disabled, futureOnly }: {
-  value: string | null; onChange: (v: string | null) => void; disabled?: boolean; futureOnly?: boolean;
-}) {
-  const offset = useServerOffsetMinutes();
-  const zone = useServerTimeZone();
-  const nowMs = useServerNowMs();
-  const minUtc = futureOnly && nowMs !== null ? new Date(nowMs).toISOString() : null;
-  return (
-    <DateTimePicker value={value} offsetMinutes={offset ?? 0} timeZone={zone} onChange={onChange} minUtc={minUtc}
-      disabled={disabled} placeholder="Pick date and time" className="w-64" />
   );
 }
 
@@ -560,52 +547,3 @@ function ArticleRowsControl({ field, ticketId, rows, onChange, disabled, invalid
   );
 }
 
-/// Duration as two pickers — hours and quarter hours — instead of free
-/// "h:mm" typing. The draft keeps the "h:mm" text, so validation and the
-/// stored minutes are unchanged. An existing answer off the 15-minute grid
-/// (or above the hour list) is kept as an extra option.
-const DURATION_HOURS = 24;
-const DURATION_MINUTES = [0, 15, 30, 45];
-
-function DurationControl({ id, value, disabled, ring, onChange }: {
-  id: string;
-  value: string;
-  disabled?: boolean;
-  ring: string;
-  onChange: (v: string) => void;
-}) {
-  const total = parseDuration(value);
-  const hours = total === null ? null : Math.floor(total / 60);
-  const minutes = total === null ? null : total % 60;
-  const hourOptions = Array.from({ length: Math.max(DURATION_HOURS, hours ?? 0) + 1 }, (_, i) => i);
-  const minuteOptions = minutes !== null && !DURATION_MINUTES.includes(minutes)
-    ? [...DURATION_MINUTES, minutes].sort((a, b) => a - b)
-    : DURATION_MINUTES;
-  const emit = (h: number, m: number) => onChange(`${h}:${String(m).padStart(2, "0")}`);
-  const trigger = cn("h-9 border-glass-strong bg-glass text-sm tabular-nums focus:ring-0", ring);
-
-  return (
-    <div className="flex items-center gap-2">
-      <Select disabled={disabled} value={hours === null ? "__none" : String(hours)}
-        onValueChange={(v) => (v === "__none" ? onChange("") : emit(Number(v), minutes ?? 0))}>
-        <SelectTrigger id={id} aria-label="Hours" className={cn(trigger, "w-24")}>
-          <SelectValue placeholder="Hours" />
-        </SelectTrigger>
-        <SelectContent className="max-h-72 border-glass bg-popover/90 backdrop-blur-xl">
-          <SelectItem value="__none"><span className="text-muted-foreground">—</span></SelectItem>
-          {hourOptions.map((h) => <SelectItem key={h} value={String(h)}>{h} h</SelectItem>)}
-        </SelectContent>
-      </Select>
-      <Select disabled={disabled} value={minutes === null ? "__none" : String(minutes)}
-        onValueChange={(v) => (v === "__none" ? onChange("") : emit(hours ?? 0, Number(v)))}>
-        <SelectTrigger aria-label="Minutes" className={cn(trigger, "w-28")}>
-          <SelectValue placeholder="Minutes" />
-        </SelectTrigger>
-        <SelectContent className="border-glass bg-popover/90 backdrop-blur-xl">
-          <SelectItem value="__none"><span className="text-muted-foreground">—</span></SelectItem>
-          {minuteOptions.map((m) => <SelectItem key={m} value={String(m)}>{String(m).padStart(2, "0")} min</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}

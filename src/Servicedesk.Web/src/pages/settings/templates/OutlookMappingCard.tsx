@@ -2,7 +2,6 @@ import { Switch } from "@/components/ui/switch";
 import { formInputCn } from "@/components/forms/FormFieldInput";
 import type { FormField, FormOutlookMapping } from "@/lib/forms-api";
 import { ROWS, outlookProblems, rowCandidates, usedFieldIds, type MappingKey } from "./outlookMapping";
-import { OutlookExtraDays } from "./OutlookExtraDays";
 import { cn } from "@/lib/utils";
 
 /// v0.1.61 — Settings → Templates → Forms: the "Outlook appointment" block.
@@ -76,7 +75,6 @@ export function OutlookMappingCard({
               );
             })}
           </div>
-          <OutlookExtraDays value={value} fields={fields} onChange={onChange} />
           {problems.length > 0 && (
             <ul className="space-y-0.5">
               {problems.map((p) => <li key={p} className="text-[11px] text-muted-foreground">{p}</li>)}

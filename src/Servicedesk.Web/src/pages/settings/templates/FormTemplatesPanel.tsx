@@ -11,33 +11,15 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  AlignLeft,
   ArrowLeft,
-  Calendar,
-  CalendarClock,
   Check,
-  CheckSquare,
   ChevronDown,
-  ChevronsUpDown,
-  Clock,
   Copy,
   GripVertical,
-  Hash,
-  Heading,
-  Inbox,
   ListChecks,
-  ListFilter,
-  MapPin,
-  Package,
-  Paperclip,
   Pencil,
   Plus,
-  ToggleLeft,
   Trash2,
-  Type,
-  UserCircle,
-  UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,6 +35,7 @@ import { unknownTokens } from "@/lib/composeTokens";
 import { settingsApi } from "@/lib/settings-api";
 import { taxonomyApi } from "@/lib/taxonomy-api";
 import {
+  APPOINTMENT_DAYS_MAX,
   FORM_FIELD_TYPES,
   FORM_FIELD_TYPE_LABEL,
   formApiError,
@@ -67,6 +50,8 @@ import {
 import { cn } from "@/lib/utils";
 import { OutlookMappingCard } from "./OutlookMappingCard";
 import { emptyOutlook, outlookIsEmpty, outlookProblems, pruneOutlook } from "./outlookMapping";
+import { TYPE_HINT, TYPE_ICON } from "./formFieldTypeMeta";
+import { AppointmentDaysProps } from "./AppointmentDaysProps";
 
 /// v0.1.52 — Settings → Templates → Forms: the Forms.* settings plus the
 /// catalogue of interactive form templates agents fill in via `::` in the
@@ -74,48 +59,6 @@ import { emptyOutlook, outlookIsEmpty, outlookProblems, pruneOutlook } from "./o
 /// template here never changes a form already on a ticket.
 
 const LIST_KEY = ["form-templates", "list"] as const;
-
-const TYPE_ICON: Record<FormFieldType, React.ComponentType<{ className?: string }>> = {
-  SectionHeader: Heading,
-  ShortText: Type,
-  LongText: AlignLeft,
-  Number: Hash,
-  Dropdown: ChevronsUpDown,
-  MultiSelect: ListFilter,
-  Checkbox: ToggleLeft,
-  CheckboxGroup: CheckSquare,
-  Date: Calendar,
-  DateTime: CalendarClock,
-  Duration: Clock,
-  Agent: UserCircle,
-  Contact: Users,
-  Article: Package,
-  Queue: Inbox,
-  Address: MapPin,
-  Attachments: Paperclip,
-  Invitees: UserPlus,
-};
-
-const TYPE_HINT: Record<FormFieldType, string> = {
-  SectionHeader: "Groups the fields below under a heading.",
-  ShortText: "One line of free text.",
-  LongText: "Several lines of free text.",
-  Number: "A number with optional bounds and decimals.",
-  Dropdown: "Pick one option.",
-  MultiSelect: "Pick any number of options (chips).",
-  Checkbox: "A single yes/no tick.",
-  CheckboxGroup: "A list of options to tick off.",
-  Date: "A calendar date.",
-  DateTime: "Date and time, in server time.",
-  Duration: "Hours and quarter hours, picked from two lists.",
-  Agent: "One of the agents.",
-  Contact: "The requester or a contact of the ticket's company.",
-  Article: "Adsolut articles with a quantity — contract articles first.",
-  Queue: "One of the queues the agent filling in the form can access.",
-  Address: "A postal address; can default to the company address.",
-  Attachments: "Files already attached to the ticket.",
-  Invitees: "Contacts or e-mail addresses to invite.",
-};
 
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -138,7 +81,7 @@ function newField(type: FormFieldType): FormField {
     max: null,
     decimals: type === "Number" ? 0 : null,
     minRows: null,
-    maxRows: null,
+    maxRows: type === "AppointmentDays" ? APPOINTMENT_DAYS_MAX : null,
     defaultValue: "",
   };
 }
@@ -842,6 +785,7 @@ function FieldRow({
               <NumProp label="Max. articles" value={f.maxRows} onChange={(v) => onChange({ maxRows: v })} />
             </div>
           )}
+          {f.type === "AppointmentDays" && <AppointmentDaysProps field={f} onChange={onChange} />}
           {f.type === "Number" && (
             <label className="block space-y-1">
               <span className="text-[11px] font-medium text-muted-foreground">Default value</span>

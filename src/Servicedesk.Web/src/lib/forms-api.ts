@@ -25,6 +25,7 @@ export const FORM_FIELD_TYPES = [
   "Address",
   "Attachments",
   "Invitees",
+  "AppointmentDays",
 ] as const;
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number];
 
@@ -47,6 +48,7 @@ export const FORM_FIELD_TYPE_LABEL: Record<FormFieldType, string> = {
   Address: "Address",
   Attachments: "Attachments",
   Invitees: "People to invite",
+  AppointmentDays: "Extra days (appointment)",
 };
 
 export const hasOptions = (t: FormFieldType) =>
@@ -97,24 +99,20 @@ export interface FormOutlookMapping {
   messageFieldId?: string | null;
   attachmentsFieldId?: string | null;
   shareAttachmentsFieldId?: string | null;
-  /** v0.1.68 — further days of a multi-day appointment (each its own start + end). */
-  extraDays?: FormOutlookDay[] | null;
+  /** v0.1.69 — "Extra days" field: further days the agent adds, each its own start + duration. */
+  extraDaysFieldId?: string | null;
 }
 
-/// v0.1.68 — one extra day: a DateTime start and a DateTime end (or a
-/// Duration that counts from that start).
-export interface FormOutlookDay {
-  startFieldId: string | null;
-  endFieldId: string | null;
-}
-
-/// Same cap as the server (FormOutlookMapping.MaxExtraDays).
-export const MAX_EXTRA_DAYS = 9;
+/// v0.1.69 — the most extra days an "Extra days" field allows (5 days in
+/// total). Same cap as the server (FormLimits.AppointmentDaysMax).
+export const APPOINTMENT_DAYS_MAX = 4;
 
 /// Stored shapes of the v0.1.61 field types.
 export type AgentAnswer = { id: string; name: string; organizer?: boolean };
 export type InviteeAnswer = { contactId?: string; email: string; name: string };
 export type AttachmentAnswer = { id: string; name: string; size: number; contentType: string };
+/// v0.1.69 — one extra day of an appointment (UTC start + minutes).
+export type AppointmentDayAnswer = { start: string; minutes: number };
 
 /// Same rule as the server (FormTemplateValidator.TriggerKeyPattern).
 export const TRIGGER_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
@@ -141,7 +139,8 @@ export type FormAnswerValue =
   | ArticleRowAnswer[]
   | AgentAnswer[]
   | InviteeAnswer[]
-  | AttachmentAnswer[];
+  | AttachmentAnswer[]
+  | AppointmentDayAnswer[];
 export type FormAnswers = Record<string, FormAnswerValue>;
 
 export interface FormTemplateSummary {
@@ -349,6 +348,8 @@ export type FormAnswersInput = Record<
   | { ids: string[]; organizerId: string | null }
   /** v0.1.61 — invitees: a contact, or a free address. */
   | ({ contactId: string } | { email: string; name: string })[]
+  /** v0.1.69 — extra days of an appointment. */
+  | AppointmentDayAnswer[]
 >;
 
 /// Query keys under ["ticket", id] so the TicketUpdated realtime push
