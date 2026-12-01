@@ -17,6 +17,8 @@ public enum UserFeature
     CalendarPlanning,
     /// v0.1.67 — Campaigns (bulk mail through the campaign outbox).
     Campaigns,
+    /// v0.1.70 — Insights → Customer hours (everyone's ticket time per company).
+    CustomerHours,
 }
 
 /// A per-user feature flag is an access boundary, not UI visibility: the
@@ -59,6 +61,7 @@ public static class FeatureFlagFilter
         UserFeature.OrderManagement => await users.GetOrderManagementEnabledAsync(userId, ct),
         UserFeature.CalendarPlanning => await users.GetCalendarPlanningEnabledAsync(userId, ct),
         UserFeature.Campaigns => await users.GetCampaignsEnabledAsync(userId, ct),
+        UserFeature.CustomerHours => await users.GetCustomerHoursEnabledAsync(userId, ct),
         _ => false,
     };
 }

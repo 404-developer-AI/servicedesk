@@ -23,6 +23,7 @@ import {
   MessageSquareLock,
   CalendarPlus,
   Megaphone,
+  Building2,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,10 @@ const FLAG_GROUPS: Group[] = [
   },
   {
     title: "Insights",
-    flags: [{ key: "insightsEnabled", label: "Insights (reports)", icon: ChartColumnStacked }],
+    flags: [
+      { key: "insightsEnabled", label: "Insights (reports)", icon: ChartColumnStacked },
+      { key: "customerHoursEnabled", label: "Customer hours", icon: Building2 },
+    ],
   },
   {
     title: "Contracts",

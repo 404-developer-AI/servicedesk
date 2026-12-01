@@ -7463,6 +7463,16 @@ public sealed class DatabaseBootstrapper : IHostedService
         ALTER TABLE campaign_tickets DROP CONSTRAINT IF EXISTS chk_campaign_tickets_source;
         ALTER TABLE campaign_tickets ADD CONSTRAINT chk_campaign_tickets_source
             CHECK (source IN ('Selection','Project','Maintenance'));
+
+        -- ===================================================================
+        -- v0.1.70 — Insights → Customer hours: logged ticket time per company.
+        -- users.customer_hours_enabled is the access boundary (on top of
+        -- insights_enabled); everyone's time is shown, like the timesheet
+        -- manager overview, so the flag is deliberately separate.
+        -- The report reads timesheet_entries by entry_date
+        -- (ix_timesheet_entries_date_user) and joins tickets by primary key.
+        -- ===================================================================
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS customer_hours_enabled BOOLEAN NOT NULL DEFAULT FALSE;
         """;
 
     private readonly NpgsqlDataSource _dataSource;

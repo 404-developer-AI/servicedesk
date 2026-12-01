@@ -170,7 +170,8 @@ public sealed record UserAdminRow(
     bool CalendarPlanningEnabled = false,
     bool CampaignsEnabled = false,
     string? CalendarId = null,
-    string? CalendarName = null)
+    string? CalendarName = null,
+    bool CustomerHoursEnabled = false)
 {
     /// Per-user Dashboard tile preferences sourced from
     /// `user_dashboard_tiles`. Empty list = no tiles enabled
@@ -298,7 +299,8 @@ public sealed record FeatureFlagsUpdate(
     bool? CalendarPlanningEnabled = null,
     string? CalendarId = null,
     string? CalendarName = null,
-    bool? CampaignsEnabled = null);
+    bool? CampaignsEnabled = null,
+    bool? CustomerHoursEnabled = null);
 
 public abstract record UpdateFeatureFlagsResult
 {

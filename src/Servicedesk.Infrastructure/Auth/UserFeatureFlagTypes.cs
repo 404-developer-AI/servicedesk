@@ -50,6 +50,9 @@ public sealed record UserFeatureFlags(
 
     /// v0.1.67 — Campaigns (bulk mail through the campaign outbox).
     public bool CampaignsEnabled { get; init; }
+
+    /// v0.1.70 — Insights → Customer hours.
+    public bool CustomerHoursEnabled { get; init; }
 }
 
 public readonly record struct TimesheetFlags(bool Enabled, bool Manager)

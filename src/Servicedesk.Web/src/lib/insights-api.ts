@@ -164,7 +164,7 @@ export type ReportParams = {
   outcomes?: readonly ClosedOutcome[];
 };
 
-function toQuery(p: ReportParams, queueIds?: string[]): URLSearchParams {
+export function toQuery(p: ReportParams, queueIds?: string[]): URLSearchParams {
   const qs = new URLSearchParams({ period: p.period });
   if (p.period === "custom") {
     if (p.from) qs.set("from", p.from);
@@ -178,8 +178,9 @@ function toQuery(p: ReportParams, queueIds?: string[]): URLSearchParams {
   return qs;
 }
 
-async function downloadPdf(url: string, fallbackName: string): Promise<void> {
-  const res = await requestResponse("GET", url, undefined, { accept: "application/pdf" });
+/** Downloads a server-generated file (PDF, CSV) under its server-sent name. */
+export async function downloadFile(url: string, fallbackName: string, accept = "application/pdf"): Promise<void> {
+  const res = await requestResponse("GET", url, undefined, { accept });
 
   const blob = await res.blob();
   const disposition = res.headers.get("Content-Disposition") ?? "";
@@ -412,13 +413,13 @@ export const insightsApi = {
     for (const id of agentIds) qs.append("agentIds", id);
     qs.set("metric", metric);
     qs.set("sort", sort);
-    return downloadPdf(`/api/insights/agents/pdf?${qs.toString()}`, "insights-agents.pdf");
+    return downloadFile(`/api/insights/agents/pdf?${qs.toString()}`, "insights-agents.pdf");
   },
 
   /** Downloads the PDF for exactly the current filters. An empty
    *  `queueIds` means "all queues". */
   downloadPdf(kind: InsightsReportKind, p: ReportParams, queueIds: string[]): Promise<void> {
-    return downloadPdf(`/api/insights/${kind}/pdf?${toQuery(p, queueIds).toString()}`, `insights-${kind}.pdf`);
+    return downloadFile(`/api/insights/${kind}/pdf?${toQuery(p, queueIds).toString()}`, `insights-${kind}.pdf`);
   },
 };
 

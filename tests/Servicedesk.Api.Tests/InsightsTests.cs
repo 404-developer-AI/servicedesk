@@ -113,7 +113,7 @@ public sealed class InsightsTests : IClassFixture<SharedHostFixture>
     [InlineData("month", null, null, "3")]                    // numeric enum smuggling
     public void Invalid_queries_are_rejected(string period, string? from, string? to, string? granularity)
     {
-        var ok = InsightsEndpoints.TryResolve(
+        var ok = InsightsRequest.TryResolve(
             new InsightsEndpoints.ReportQuery(period, null, from, to, granularity),
             new DateOnly(2026, 9, 30), out _, out _, out var error);
         Assert.False(ok);
@@ -123,7 +123,7 @@ public sealed class InsightsTests : IClassFixture<SharedHostFixture>
     [Fact]
     public void Custom_range_with_explicit_granularity_is_accepted()
     {
-        var ok = InsightsEndpoints.TryResolve(
+        var ok = InsightsRequest.TryResolve(
             new InsightsEndpoints.ReportQuery("custom", null, "2026-01-01", "2026-06-30", "week"),
             new DateOnly(2026, 9, 30), out var range, out var granularity, out _);
         Assert.True(ok);
@@ -275,7 +275,7 @@ public sealed class InsightsTests : IClassFixture<SharedHostFixture>
     [InlineData("RESOLVED,closed,merged", ClosedOutcomes.All)]
     public void Closed_outcomes_parse(string? raw, ClosedOutcomes expected)
     {
-        Assert.True(InsightsEndpoints.TryResolveFilter("closed-tickets", raw, out var filter, out _));
+        Assert.True(InsightsRequest.TryResolveFilter("closed-tickets", raw, out var filter, out _));
         Assert.Equal(InsightsMetric.Closed, filter.Metric);
         Assert.Equal(expected, filter.Outcomes);
     }
@@ -286,14 +286,14 @@ public sealed class InsightsTests : IClassFixture<SharedHostFixture>
     [InlineData(",,")]
     public void Invalid_outcomes_are_rejected(string raw)
     {
-        Assert.False(InsightsEndpoints.TryResolveFilter("closed-tickets", raw, out _, out var error));
+        Assert.False(InsightsRequest.TryResolveFilter("closed-tickets", raw, out _, out var error));
         Assert.NotNull(error);
     }
 
     [Fact]
     public void New_tickets_ignore_outcomes()
     {
-        Assert.True(InsightsEndpoints.TryResolveFilter("new-tickets", "garbage", out var filter, out _));
+        Assert.True(InsightsRequest.TryResolveFilter("new-tickets", "garbage", out var filter, out _));
         Assert.Equal(InsightsMetric.New, filter.Metric);
     }
 

@@ -90,6 +90,12 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
     [InlineData("POST", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes")]
     [InlineData("PUT", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes/00000000-0000-0000-0000-000000000002")]
     [InlineData("DELETE", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes/00000000-0000-0000-0000-000000000002")]
+    // customer_hours_enabled (v0.1.70 — Insights → Customer hours)
+    [InlineData("GET", "/api/insights/customer-hours")]
+    [InlineData("GET", "/api/insights/customer-hours/companies")]
+    [InlineData("GET", "/api/insights/customer-hours/tickets")]
+    [InlineData("GET", "/api/insights/customer-hours/entries")]
+    [InlineData("GET", "/api/insights/customer-hours/export.csv?kind=entries")]
     // calendar_planning_enabled (v0.1.61 — Outlook planning from forms)
     [InlineData("GET", "/api/calendar/availability?userIds=00000000-0000-0000-0000-000000000001&start=2026-11-23T08:00:00Z&end=2026-11-23T10:00:00Z")]
     // order_management_enabled (v0.1.59 — TD SYNNEX orders)
@@ -190,6 +196,24 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
         Assert.False(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.Campaigns, default));
         users.CampaignsEnabled[userId] = true;
         Assert.True(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.Campaigns, default));
+    }
+
+    [Fact]
+    public async Task Customer_hours_need_their_own_flag_on_top_of_insights_also_for_admins()
+    {
+        var factory = _hosts.Base;
+        var (client, userId) = await ClientAsync(factory, "Admin");
+
+        factory.Users.InsightsEnabled[userId] = true; // Insights alone does not open customer hours
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/insights/customer-hours")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/insights/customer-hours/export.csv?kind=companies")).StatusCode);
+
+        factory.Users.InsightsEnabled.TryRemove(userId, out _);
+        factory.Users.CustomerHoursEnabled[userId] = true; // nor does the customer-hours flag without Insights
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/insights/customer-hours/companies")).StatusCode);
+
+        Assert.True(await FeatureFlagFilter.IsEnabledAsync(factory.Users, userId, UserFeature.CustomerHours, default));
+        Assert.False(await FeatureFlagFilter.IsEnabledAsync(factory.Users, Guid.NewGuid(), UserFeature.CustomerHours, default));
     }
 
     [Fact]

@@ -28,6 +28,7 @@ public sealed class FakeUserService : IUserService
         OrderManagementEnabled.Clear();
         CampaignsEnabled.Clear();
         InsightsEnabled.Clear();
+        CustomerHoursEnabled.Clear();
     }
 
     /// Test seam: add a Local user row with any role (v0.1.0 — portal tests
@@ -214,6 +215,11 @@ public sealed class FakeUserService : IUserService
 
     public Task<bool> GetCampaignsEnabledAsync(Guid userId, CancellationToken ct = default) =>
         Task.FromResult(CampaignsEnabled.ContainsKey(userId));
+
+    public ConcurrentDictionary<Guid, bool> CustomerHoursEnabled { get; } = new();
+
+    public Task<bool> GetCustomerHoursEnabledAsync(Guid userId, CancellationToken ct = default) =>
+        Task.FromResult(CustomerHoursEnabled.ContainsKey(userId));
 
     public Task<bool> GetStatisticsReadEnabledAsync(Guid userId, CancellationToken ct = default) =>
         Task.FromResult(false);

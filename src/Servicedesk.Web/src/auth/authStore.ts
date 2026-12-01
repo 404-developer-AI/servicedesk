@@ -67,6 +67,9 @@ export type AuthUser = {
   /// the sidebar nav entry and the /insights route; /api/insights enforces
   /// the same flag server-side.
   insightsEnabled: boolean;
+  /// v0.1.70 — Insights → Customer hours (everyone's logged ticket time per
+  /// company). Needs `insightsEnabled` too; the API enforces both.
+  customerHoursEnabled: boolean;
   /// Per-user opt-in for the Employee Feedback feature — FULL access (shared
   /// board). Gates the sidebar nav entry and the /feedback route.
   feedbackEnabled: boolean;

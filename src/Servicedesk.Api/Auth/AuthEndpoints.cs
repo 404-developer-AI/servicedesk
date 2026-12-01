@@ -14,7 +14,7 @@ using Servicedesk.Infrastructure.Settings;
 
 namespace Servicedesk.Api.Auth;
 
-public static class AuthEndpoints
+public static partial class AuthEndpoints
 {
     private const string AmrPassword = "pwd";
     private const string AmrPasswordPlusMfa = "pwd+mfa";
@@ -565,6 +565,7 @@ public static class AuthEndpoints
                 orderManagementEnabled = f.OrderManagementEnabled,
                 calendarPlanningEnabled = f.CalendarPlanningEnabled,
                 campaignsEnabled = f.CampaignsEnabled,
+                customerHoursEnabled = f.CustomerHoursEnabled,
                 adsolutOrdersEnabled = f.AdsolutOrdersEnabled,
                 statisticsRead = f.StatisticsRead,
                 statisticsWrite = f.StatisticsWrite,
@@ -579,56 +580,6 @@ public static class AuthEndpoints
             },
             serverTimeUtc = DateTimeOffset.UtcNow,
         });
-    }
-
-    /// True only when the Adsolut integration is fully connected (client
-    /// configured + valid refresh token + no refresh error). Reuses the
-    /// single source of truth in <see cref="AdsolutStateResolver"/> so this
-    /// can never drift from the admin status tile. The two stores are
-    /// resolved off RequestServices — when either is absent (test
-    /// fixtures, or a build without the Adsolut surface registered) we
-    /// floor to false rather than failing the whole /auth/me call.
-    private static async Task<bool> ResolveAdsolutConnectedAsync(
-        HttpContext httpContext,
-        ISettingsService settings,
-        CancellationToken ct)
-    {
-        try
-        {
-            var secrets = httpContext.RequestServices.GetService<IProtectedSecretStore>();
-            var connections = httpContext.RequestServices.GetService<IAdsolutConnectionStore>();
-            if (secrets is null || connections is null) return false;
-
-            var state = await AdsolutStateResolver.ComputeAsync(settings, secrets, connections, ct);
-            return string.Equals(state, AdsolutStateResolver.Connected, StringComparison.Ordinal);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static async Task<string> ResolveEffectiveThemeAsync(
-        Guid userId,
-        IServiceProvider services,
-        ISettingsService settings,
-        CancellationToken ct)
-    {
-        try
-        {
-            // Tests can run without a preference store — in that case the
-            // per-user override lookup is skipped and we fall straight
-            // through to the admin default → factory floor.
-            if (services.GetService<Servicedesk.Infrastructure.Preferences.IUserPreferenceStore>() is { } prefs
-                && UiThemes.Normalize(await prefs.GetAsync(userId, UiThemes.PreferenceKey, ct)) is { } user)
-                return user;
-
-            return UiThemes.NormalizeOrFactory(await settings.GetAsync<string>(SettingKeys.Ui.DefaultTheme, ct));
-        }
-        catch
-        {
-            return UiThemes.Factory;
-        }
     }
 
     // ---- TOTP enrollment ---------------------------------------------------

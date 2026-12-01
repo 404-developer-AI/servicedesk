@@ -29,6 +29,8 @@ export type AuthUserPayload = {
   statisticsWrite: boolean;
   contractsEnabled: boolean;
   insightsEnabled: boolean;
+  // v0.1.70 — Insights → Customer hours; server-enforced flag.
+  customerHoursEnabled: boolean;
   feedbackEnabled: boolean;
   feedbackOwnOnly: boolean;
   adsolutConnected: boolean;

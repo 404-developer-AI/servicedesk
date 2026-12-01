@@ -58,6 +58,8 @@ export type UserAdminRow = {
   contractsEnabled: boolean;
   // v0.1.13 — per-user opt-in for the Insights reporting dashboard.
   insightsEnabled: boolean;
+  // v0.1.70 — Insights → Customer hours (everyone's ticket time per company).
+  customerHoursEnabled: boolean;
   // Per-user opt-in for the Employee Feedback feature (full access).
   feedbackEnabled: boolean;
   // v0.0.90 — restricted Employee Feedback access (log + see own only).
@@ -84,6 +86,7 @@ export type FeatureFlagsUpdate = Partial<{
   statisticsWrite: boolean;
   contractsEnabled: boolean;
   insightsEnabled: boolean;
+  customerHoursEnabled: boolean;
   feedbackEnabled: boolean;
   feedbackOwnOnly: boolean;
   orderManagementEnabled: boolean;

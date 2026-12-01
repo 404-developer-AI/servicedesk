@@ -530,14 +530,7 @@ public static class DependencyInjection
         services.AddSingleton<Timesheet.ITimesheetImportService, Timesheet.TimesheetImportService>();
         // v0.0.96 — Reporting API (machine-to-machine ticket statistics).
         services.AddSingleton<Reporting.ITicketReportService, Reporting.TicketReportService>();
-        services.AddSingleton<Insights.IInsightsService, Insights.InsightsService>();
-        services.AddSingleton<Insights.IAgentInsightsService, Insights.AgentInsightsService>();
-        // v0.1.31 — Insights Rewind: quarter-hour snapshots of tracked views.
-        services.AddSingleton<Insights.Rewind.IRewindStore, Insights.Rewind.RewindStore>();
-        services.AddSingleton<Insights.Rewind.IRewindLayoutService, Insights.Rewind.RewindLayoutService>();
-        services.AddSingleton<Insights.Rewind.IRewindCaptureService, Insights.Rewind.RewindCaptureService>();
-        services.AddSingleton<Insights.Rewind.IRewindService, Insights.Rewind.RewindService>();
-        services.AddHostedService<Insights.Rewind.RewindWorker>();
+        Insights.InsightsServiceRegistration.AddInsights(services);
         // v0.1.32 — Insights Workflow, step 1: template use + pickup capture.
         services.AddSingleton<Workflow.IWorkflowCaptureService, Workflow.WorkflowCaptureService>();
         services.AddSingleton<Workflow.IWorkflowReportService, Workflow.WorkflowReportService>();
