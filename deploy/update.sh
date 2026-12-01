@@ -136,6 +136,21 @@ snapshot_current_state() {
     fi
 }
 
+# release_eol_only_changes REF — a file committed with a stray CR (from a
+# Windows checkout) shows as modified on Linux although nobody touched it, and
+# blocks every checkout that changes it ("Your local changes … would be
+# overwritten"). Files whose only difference is CRs at line ends are taken
+# from REF; a real local edit is left alone and still stops the checkout.
+release_eol_only_changes() {
+    local ref="$1" f
+    while IFS= read -r -d '' f; do
+        git -C "$INSTALL_DIR" diff --quiet --ignore-cr-at-eol -- "$f" || continue
+        git -C "$INSTALL_DIR" cat-file -e "${ref}:${f}" 2>/dev/null || continue
+        git -C "$INSTALL_DIR" checkout --quiet "$ref" -- "$f"
+        log "Line endings only: took ${f} from ${ref}."
+    done < <(git -C "$INSTALL_DIR" diff --name-only -z)
+}
+
 # checkout_ref REF [pull] — git checkout that survives the http-only template
 # swap. With "pull", a branch ref is also fast-forwarded to its latest commit.
 checkout_ref() {
@@ -143,6 +158,7 @@ checkout_ref() {
     if (( NGINX_HTTP_ONLY )); then
         git -C "$INSTALL_DIR" checkout --quiet -- "$tpl"
     fi
+    release_eol_only_changes "$1"
     git -C "$INSTALL_DIR" checkout "$1" --quiet
     if [[ "${2:-}" == "pull" ]] && git -C "$INSTALL_DIR" symbolic-ref -q HEAD >/dev/null; then
         # origin is authoritative for deploys: when the branch can't be
