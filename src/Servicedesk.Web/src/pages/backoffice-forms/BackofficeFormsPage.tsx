@@ -21,6 +21,7 @@ import {
   type BackofficePresenceMap,
 } from "@/lib/backoffice-forms-api";
 import { useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
+import { useBackofficeListTicketRefresh } from "@/hooks/useBackofficeFormsSignalR";
 import { BackofficeFormDialog } from "./BackofficeFormDialog";
 import { BackofficeStatusChip } from "./BackofficeStatusChip";
 import { presenceName } from "./backofficeLabels";
@@ -102,6 +103,9 @@ export function BackofficeFormsPage() {
   const total = list.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const items = list.data?.items ?? [];
+  // Ticket edits (e.g. Open → Pending in the overlay) move rows between groups.
+  const ticketIds = React.useMemo(() => (list.data?.items ?? []).map((i) => i.ticketId), [list.data]);
+  useBackofficeListTicketRefresh(ticketIds);
   const filtered = !!(q.trim() || templateId || companyId || submittedBy);
 
   const openTicket = (f: BackofficeFormItem) => openOverlay({
