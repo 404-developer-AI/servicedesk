@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/auth/authStore";
 import { FILL_FORM_EVENT, ticketFormsApi, type FillFormDetail, type TicketFormSummary } from "@/lib/forms-api";
-import { finishOverlayTicket, useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
+import { useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
 import { usePlanBackofficeForm } from "@/components/ticket-overlay/usePlanBackofficeForm";
 
 /// The soft-lock banner on a ticket in a Locked category (UI guidance only).
@@ -192,9 +192,9 @@ function HandleTicketFormsDialog({
     },
     onSuccess: () => {
       toast.success(openItems.length === 1 ? "Form marked as handled" : `${openItems.length} forms marked as handled`);
+      // The overlay stays open (owner decision): the agent may still want
+      // to work on the ticket; minimise or close it by hand.
       onOpenChange(false);
-      // Only shown in the overlay: the work is done, close the ticket.
-      finishOverlayTicket(ticketId);
     },
     onError: (err) => toast.error(errorMessage(err, "The form could not be marked as handled.")),
     onSettled: () => {

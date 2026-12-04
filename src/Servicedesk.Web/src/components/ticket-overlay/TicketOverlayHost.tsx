@@ -22,7 +22,7 @@ import {
   backofficeFormsApi,
   type BackofficeFormItem,
 } from "@/lib/backoffice-forms-api";
-import { finishOverlayTicket, useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
+import { useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
 import { usePlanBackofficeForm } from "./usePlanBackofficeForm";
 
 /// v0.1.61 — the ticket overlay, mounted once in the shell. Shows the full
@@ -185,7 +185,6 @@ function OverlayBar({ ticketId, onMinimize, onClose }: { ticketId: string; onMin
         formId={dialogFormId}
         startInHandle={handleMode}
         hideOpenTicket
-        onHandled={() => finishOverlayTicket(ticketId)}
         onOpenChange={(o) => { if (!o) { setDialogFormId(null); setHandleMode(false); } }}
       />
     </div>

@@ -75,8 +75,8 @@ export const useTicketOverlayStore = create<TicketOverlayState>((set, get) => ({
   clearPendingTab: () => set({ pendingTab: null }),
 }));
 
-/// Back-office work on a ticket is done (its form marked as handled, or the
-/// request planned): close its overlay, drop it from the tray and from the
+/// Back-office work on a ticket is done (the request planned — marking a form
+/// handled keeps the overlay open, owner decision): close its overlay, drop it from the tray and from the
 /// sidebar "Recent" list, so the agent is back on the list with nothing left
 /// to tidy up.
 export function finishOverlayTicket(ticketId: string) {
