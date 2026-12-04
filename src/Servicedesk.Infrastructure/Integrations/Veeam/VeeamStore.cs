@@ -24,10 +24,10 @@ public interface IVeeamStore
     /// (e.g. a company disconnected from M365, or left the console).
     Task ClearCompaniesExceptAsync(IReadOnlyList<Guid> keepCompanyIds, CancellationToken ct);
 
-    /// For the M365 company view: whether the company is known in Veeam (a VSPC
-    /// company matched) and, if so, its per-mailbox backup rows keyed by the
-    /// normalized display name.
-    Task<(bool Known, Dictionary<string, VeeamBackupRow> ByName)> GetCompanyBackupsAsync(
+    /// For the M365 company view: the company's per-mailbox backup rows keyed
+    /// by the normalized display name (empty when it is not known in VSPC —
+    /// the view then shows every mailbox as Unprotected).
+    Task<Dictionary<string, VeeamBackupRow>> GetCompanyBackupsAsync(
         Guid companyId, CancellationToken ct);
 
     Task<IReadOnlyList<VeeamCompanyListRow>> GetCompaniesAsync(CancellationToken ct);
@@ -172,14 +172,10 @@ public sealed class VeeamStore : IVeeamStore
             new { keep }, cancellationToken: ct));
     }
 
-    public async Task<(bool Known, Dictionary<string, VeeamBackupRow> ByName)> GetCompanyBackupsAsync(
+    public async Task<Dictionary<string, VeeamBackupRow>> GetCompanyBackupsAsync(
         Guid companyId, CancellationToken ct)
     {
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
-
-        var known = await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
-            "SELECT EXISTS (SELECT 1 FROM veeam_companies WHERE company_id = @companyId AND vspc_company_uid IS NOT NULL)",
-            new { companyId }, cancellationToken: ct));
 
         var rows = await conn.QueryAsync<VeeamBackupRow>(new CommandDefinition(
             """
@@ -201,7 +197,7 @@ public sealed class VeeamStore : IVeeamStore
             if (!string.IsNullOrEmpty(r.MatchKey))
                 map[r.MatchKey] = r;
         }
-        return (known, map);
+        return map;
     }
 
     public async Task<IReadOnlyList<VeeamCompanyListRow>> GetCompaniesAsync(CancellationToken ct)

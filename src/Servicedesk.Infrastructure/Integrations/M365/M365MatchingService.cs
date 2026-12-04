@@ -6,9 +6,11 @@ namespace Servicedesk.Infrastructure.Integrations.M365;
 
 /// One synced mailbox enriched with the Sophos spam-filter verdict and the
 /// Veeam backup status. The nullable protection flags are null when the
-/// matching integration is off or the company is not known to it (distinct
-/// from "known but unprotected" = false), so the UI / report can render an
-/// honest "n/a" instead of a misleading "unprotected".
+/// matching integration is off (or, for the spam filter, the company is not
+/// known to Sophos), so the UI / report renders "n/a" instead of a misleading
+/// "unprotected". Backup is the exception: with Veeam on, a company that is
+/// not known in VSPC has no backup at all, so its mailboxes are Unprotected
+/// (owner decision — clearer for the customer than "n/a").
 public sealed class M365EnrichedMailbox
 {
     public string ObjectId { get; set; } = string.Empty;
@@ -57,7 +59,7 @@ public interface IM365MatchingService
     /// Builds the enriched mailbox view for one company: the synced mailboxes
     /// overlaid with the Sophos spam-filter verdict (when the integration is on
     /// and a Sophos tenant maps to this company) and the Veeam backup status
-    /// (when on and the company is known in VSPC).
+    /// (when on; a company unknown in VSPC is Unprotected).
     Task<M365CompanyMailboxView> GetCompanyViewAsync(Guid companyId, CancellationToken ct);
 }
 
@@ -107,17 +109,18 @@ public sealed class M365MatchingService : IM365MatchingService
             return false;
         }
 
-        // Veeam backup overlay. Only computed when the integration is on and this
-        // company is known in VSPC. Joined per mailbox on the normalized display
-        // name (the only identity VSPC exposes — no email / UPN / Entra id).
+        // Veeam backup overlay. Computed whenever the integration is on: a
+        // company that is not known in VSPC simply has no backup rows, so every
+        // mailbox is Unprotected (not "n/a" — owner decision). Joined per
+        // mailbox on the normalized display name (the only identity VSPC
+        // exposes — no email / UPN / Entra id).
         var veeamEnabled = await _settings.GetAsync<bool>(SettingKeys.Veeam.Enabled, ct);
         var veeamAvailable = false;
         Dictionary<string, VeeamBackupRow> backupsByName = new(StringComparer.Ordinal);
         if (veeamEnabled)
         {
-            var (known, byName) = await _veeam.GetCompanyBackupsAsync(companyId, ct);
-            veeamAvailable = known;
-            backupsByName = byName;
+            backupsByName = await _veeam.GetCompanyBackupsAsync(companyId, ct);
+            veeamAvailable = true;
         }
 
         VeeamBackupRow? BackupFor(string? displayName)
