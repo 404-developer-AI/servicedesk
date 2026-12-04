@@ -43,10 +43,30 @@ public sealed class M365ReportRendererTests
             },
         };
 
-        var result = M365ReportRenderer.Render(view, new[] { "name", "spam" }, ReportScope.Unprotected);
+        var result = M365ReportRenderer.Render(view, new[] { "name", "spam", "exchange" }, ReportScope.Unprotected);
 
         Assert.Equal(2, result.MailboxCount);
         Assert.DoesNotContain(result.Rows, r => r.DisplayName == "Protected One");
+    }
+
+    [Fact]
+    public void Unprotected_scope_ignores_columns_left_out_of_the_report()
+    {
+        var view = new M365CompanyMailboxView
+        {
+            CompanyId = Guid.NewGuid(),
+            SpamFilterAvailable = true,
+            VeeamAvailable = true,
+            Mailboxes = new[]
+            {
+                Mb("Only OneDrive Open", spam: true, ex: true, od: false),
+                Mb("Needs Exchange", spam: true, ex: false, od: true),
+            },
+        };
+
+        var result = M365ReportRenderer.Render(view, new[] { "name", "spam", "exchange" }, ReportScope.Unprotected);
+
+        Assert.Equal("Needs Exchange", Assert.Single(result.Rows).DisplayName);
     }
 
     [Fact]
@@ -71,6 +91,27 @@ public sealed class M365ReportRendererTests
         // Veeam off → backup axes report null, not a misleading zero.
         Assert.Null(result.ExchangeTotal);
         Assert.Null(result.OneDriveTotal);
+    }
+
+    [Fact]
+    public void Summary_shows_only_the_totals_of_selected_columns()
+    {
+        var view = new M365CompanyMailboxView
+        {
+            CompanyId = Guid.NewGuid(),
+            SpamFilterAvailable = true,
+            VeeamAvailable = true,
+            Mailboxes = new[] { Mb("A", spam: false, ex: false, od: false) },
+        };
+
+        var without = M365ReportRenderer.Render(view, new[] { "name", "spam", "exchange" }, ReportScope.All);
+        Assert.DoesNotContain("OneDrive backup", without.TableHtml);
+        Assert.Contains("Exchange backup", without.TableHtml);
+        Assert.Contains("Spam filter", without.TableHtml);
+
+        var with = M365ReportRenderer.Render(view, new[] { "name", "onedrive" }, ReportScope.All);
+        Assert.Contains("OneDrive backup", with.TableHtml);
+        Assert.DoesNotContain("Exchange backup", with.TableHtml);
     }
 
     [Fact]

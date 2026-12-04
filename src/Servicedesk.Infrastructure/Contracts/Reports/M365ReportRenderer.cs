@@ -45,7 +45,7 @@ public static class M365ReportRenderer
         M365CompanyMailboxView view, IReadOnlyList<string> columns, string scope)
     {
         var cols = ReportColumns.Normalize(columns);
-        var rows = FilterByScope(view, scope);
+        var rows = FilterByScope(view, cols, scope);
 
         var spamTotal = view.SpamFilterAvailable ? rows.Count(r => r.SpamFilterProtected.HasValue) : (int?)null;
         var spamProt = view.SpamFilterAvailable ? rows.Count(r => r.SpamFilterProtected == true) : (int?)null;
@@ -73,18 +73,24 @@ public static class M365ReportRenderer
 
     /// Mailboxes an agent excluded (the "Exclude" column on the matching page)
     /// never reach a report — not the table, the counts or the PDF. Then
-    /// "unprotected" keeps mailboxes unprotected on at least one *available*
-    /// protection axis (the action-needed view); "all" keeps the rest.
-    private static List<M365EnrichedMailbox> FilterByScope(M365CompanyMailboxView view, string scope)
+    /// "unprotected" keeps mailboxes unprotected on at least one protection
+    /// axis that is both *available* and *in the report* (a column the agent
+    /// left out never pulls a mailbox in — it would read as all-protected);
+    /// "all" keeps the rest.
+    private static List<M365EnrichedMailbox> FilterByScope(
+        M365CompanyMailboxView view, IReadOnlyList<string> cols, string scope)
     {
         var included = view.Mailboxes.Where(m => !m.Excluded);
         if (!string.Equals(scope, "unprotected", StringComparison.OrdinalIgnoreCase))
             return included.ToList();
 
+        var spam = view.SpamFilterAvailable && cols.Contains(ReportColumns.Spam);
+        var exchange = view.VeeamAvailable && cols.Contains(ReportColumns.Exchange);
+        var oneDrive = view.VeeamAvailable && cols.Contains(ReportColumns.OneDrive);
         return included.Where(m =>
-            (view.SpamFilterAvailable && m.SpamFilterProtected == false) ||
-            (view.VeeamAvailable && m.ExchangeProtected == false) ||
-            (view.VeeamAvailable && m.OneDriveProtected == false)).ToList();
+            (spam && m.SpamFilterProtected == false) ||
+            (exchange && m.ExchangeProtected == false) ||
+            (oneDrive && m.OneDriveProtected == false)).ToList();
     }
 
     private static string BuildHtml(
@@ -100,10 +106,12 @@ public static class M365ReportRenderer
             sb.Append(" <span style=\"color:" + TextMuted + ";\">(unprotected only)</span>");
         sb.Append("</p>");
 
+        // A protection total shows only when its column is in the report — a
+        // column the agent left out disappears from the summary as well.
         sb.Append("<p style=\"margin:0 0 14px 0;font-size:13px;\">");
-        AppendSummaryChip(sb, "Spam filter", spamProt, spamTotal);
-        AppendSummaryChip(sb, "OneDrive backup", odProt, odTotal);
-        AppendSummaryChip(sb, "Exchange backup", exProt, exTotal);
+        if (cols.Contains(ReportColumns.Spam)) AppendSummaryChip(sb, "Spam filter", spamProt, spamTotal);
+        if (cols.Contains(ReportColumns.OneDrive)) AppendSummaryChip(sb, "OneDrive backup", odProt, odTotal);
+        if (cols.Contains(ReportColumns.Exchange)) AppendSummaryChip(sb, "Exchange backup", exProt, exTotal);
         sb.Append("</p>");
 
         // ── Table ────────────────────────────────────────────────────────

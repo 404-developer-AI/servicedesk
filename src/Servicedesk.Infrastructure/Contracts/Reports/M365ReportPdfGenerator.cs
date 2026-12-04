@@ -91,9 +91,13 @@ public static class M365ReportPdfGenerator
         container.Background(CardBg).Border(0.5f).BorderColor(CardBorder).Padding(12).Row(row =>
         {
             row.RelativeItem().Element(c => Metric(c, "MAILBOXES", $"{data.MailboxCount}", TextPrimary));
-            ChipMetric(row, "SPAM FILTER", data.SpamProtected, data.SpamTotal);
-            ChipMetric(row, "ONEDRIVE BACKUP", data.OneDriveProtected, data.OneDriveTotal);
-            ChipMetric(row, "EXCHANGE BACKUP", data.ExchangeProtected, data.ExchangeTotal);
+            // Same rule as the mail summary: a total shows only with its column.
+            if (data.Columns.Contains(ReportColumns.Spam))
+                ChipMetric(row, "SPAM FILTER", data.SpamProtected, data.SpamTotal);
+            if (data.Columns.Contains(ReportColumns.OneDrive))
+                ChipMetric(row, "ONEDRIVE BACKUP", data.OneDriveProtected, data.OneDriveTotal);
+            if (data.Columns.Contains(ReportColumns.Exchange))
+                ChipMetric(row, "EXCHANGE BACKUP", data.ExchangeProtected, data.ExchangeTotal);
         });
 
     private static void ChipMetric(RowDescriptor row, string label, int? prot, int? total)

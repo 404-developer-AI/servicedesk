@@ -464,19 +464,19 @@ export function SendReportModal({
 
                     <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
                       <StatPill label="Mailboxes" value={String(preview.mailboxCount)} />
-                      {preview.spamTotal !== null && (
+                      {preview.spamTotal !== null && preview.columns.includes("spam") && (
                         <StatPill
                           label="Spam filter"
                           value={`${preview.spamProtected ?? 0} / ${preview.spamTotal}`}
                         />
                       )}
-                      {preview.exchangeTotal !== null && (
+                      {preview.exchangeTotal !== null && preview.columns.includes("exchange") && (
                         <StatPill
                           label="Exchange backup"
                           value={`${preview.exchangeProtected ?? 0} / ${preview.exchangeTotal}`}
                         />
                       )}
-                      {preview.onedriveTotal !== null && (
+                      {preview.onedriveTotal !== null && preview.columns.includes("onedrive") && (
                         <StatPill
                           label="OneDrive backup"
                           value={`${preview.onedriveProtected ?? 0} / ${preview.onedriveTotal}`}
