@@ -540,10 +540,6 @@ public sealed class OutboundMailService : IOutboundMailService
         string BodyHtml,
         IReadOnlyList<Guid> NewAttachmentIds);
 
-    private static readonly Regex ComposeTemplateImageUrlRegex = new(
-        @"/api/compose-templates/images/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
     /// Copies every compose-template image referenced in the body onto the
     /// ticket as a staged attachment row (same content hash — the blob store
     /// is content-addressed, so only a metadata row is added) and rewrites
@@ -554,11 +550,16 @@ public sealed class OutboundMailService : IOutboundMailService
     /// the admin the trail. Only 'ComposeTemplateImage' rows qualify —
     /// a guessed attachment id from another ticket can't be exfiltrated
     /// through this path.
+    /// Also normalises absolute app image URLs first (see
+    /// <see cref="OutboundBodyUrls.StripImageUrlOrigins"/>).
     private async Task<MaterializedTemplateImages> MaterializeTemplateImagesAsync(
         OutboundMailRequest request, CancellationToken ct)
     {
-        var body = request.BodyHtml;
-        var imageIds = ExtractComposeTemplateImageIds(body);
+        // First step of the body pipeline: absolute app image URLs (pasted
+        // HTML) become relative so every rewrite below — and the cid swap —
+        // replaces the whole URL, never just its path.
+        var body = OutboundBodyUrls.StripImageUrlOrigins(request.BodyHtml);
+        var imageIds = OutboundBodyUrls.ExtractComposeTemplateImageIds(body);
         if (imageIds.Count == 0)
             return new MaterializedTemplateImages(body, Array.Empty<Guid>());
 
@@ -587,7 +588,7 @@ public sealed class OutboundMailService : IOutboundMailService
                 OriginalFilename: image.OriginalFilename), ct);
 
             body = body.Replace(
-                ComposeTemplateImageUrl(imageId),
+                OutboundBodyUrls.ComposeTemplateImageUrl(imageId),
                 $"/api/tickets/{request.TicketId}/attachments/{copyId}",
                 StringComparison.OrdinalIgnoreCase);
             newIds.Add(copyId);
@@ -603,51 +604,6 @@ public sealed class OutboundMailService : IOutboundMailService
     private sealed record MaterializedBodyReferences(
         string BodyHtml,
         IReadOnlyList<Guid> AttachmentIds);
-
-    /// One parsed attachment URL from the body. <see cref="Raw"/> is the exact
-    /// text as it appears (including any <c>?inline=true</c> suffix) so the
-    /// rewrite can swap it verbatim.
-    internal sealed record BodyAttachmentReference(
-        string Raw,
-        Guid TicketId,
-        Guid? MailMessageId,
-        Guid AttachmentId);
-
-    /// Matches both attachment download routes the SPA renders images from:
-    ///   /api/tickets/{ticketId}/attachments/{attachmentId}
-    ///   /api/tickets/{ticketId}/mail/{mailMessageId}/attachments/{attachmentId}
-    /// with an optional query string (the timeline appends ?inline=true when
-    /// an agent opens an image in a new tab and copies it from there).
-    private static readonly Regex BodyAttachmentUrlRegex = new(
-        @"/api/tickets/(?<ticket>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})" +
-        @"(?:/mail/(?<mail>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))?" +
-        @"/attachments/(?<att>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})" +
-        @"(?:\?[^""'\s<>]*)?",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-    /// Distinct attachment URLs referenced anywhere in the body, in
-    /// first-appearance order. Internal so tests can pin the URL contract
-    /// shared by the download endpoints, the editor, and this rewrite.
-    internal static IReadOnlyList<BodyAttachmentReference> ExtractBodyAttachmentReferences(string bodyHtml)
-    {
-        if (string.IsNullOrEmpty(bodyHtml)) return Array.Empty<BodyAttachmentReference>();
-        var refs = new List<BodyAttachmentReference>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match m in BodyAttachmentUrlRegex.Matches(bodyHtml))
-        {
-            if (!seen.Add(m.Value)) continue;
-            if (!Guid.TryParse(m.Groups["ticket"].Value, out var ticketId)) continue;
-            if (!Guid.TryParse(m.Groups["att"].Value, out var attachmentId)) continue;
-            Guid? mailId = null;
-            if (m.Groups["mail"].Success && Guid.TryParse(m.Groups["mail"].Value, out var parsedMail))
-                mailId = parsedMail;
-            refs.Add(new BodyAttachmentReference(m.Value, ticketId, mailId, attachmentId));
-        }
-        return refs;
-    }
-
-    internal static string TicketAttachmentUrl(Guid ticketId, Guid attachmentId)
-        => $"/api/tickets/{ticketId}/attachments/{attachmentId}";
 
     /// Resolves every attachment URL in the body to a row that is staged on
     /// *this* ticket, so the inline/cid pipeline can pick it up regardless of
@@ -675,7 +631,7 @@ public sealed class OutboundMailService : IOutboundMailService
     private async Task<MaterializedBodyReferences> MaterializeBodyAttachmentReferencesAsync(
         OutboundMailRequest request, string body, CancellationToken ct)
     {
-        var refs = ExtractBodyAttachmentReferences(body);
+        var refs = OutboundBodyUrls.ExtractBodyAttachmentReferences(body);
         if (refs.Count == 0)
             return new MaterializedBodyReferences(body, Array.Empty<Guid>());
 
@@ -712,7 +668,7 @@ public sealed class OutboundMailService : IOutboundMailService
             if (resolvedCopies.TryGetValue(r.AttachmentId, out var existingCopy))
             {
                 if (existingCopy is { } copied)
-                    replacements[r.Raw] = TicketAttachmentUrl(request.TicketId, copied);
+                    replacements[r.Raw] = OutboundBodyUrls.TicketAttachmentUrl(request.TicketId, copied);
                 else
                 {
                     var target = aliasOf.TryGetValue(r.AttachmentId, out var alias) ? alias : r.AttachmentId;
@@ -741,7 +697,7 @@ public sealed class OutboundMailService : IOutboundMailService
             {
                 if (!ids.Contains(row.Id)) ids.Add(row.Id);
                 resolvedCopies[row.Id] = row.Id;
-                replacements[r.Raw] = TicketAttachmentUrl(request.TicketId, row.Id);
+                replacements[r.Raw] = OutboundBodyUrls.TicketAttachmentUrl(request.TicketId, row.Id);
                 continue;
             }
 
@@ -825,35 +781,15 @@ public sealed class OutboundMailService : IOutboundMailService
             {
                 ids.Add(copyIds[i]);
                 foreach (var raw in pendingCopies[i].RawRefs)
-                    replacements[raw] = TicketAttachmentUrl(request.TicketId, copyIds[i]);
+                    replacements[raw] = OutboundBodyUrls.TicketAttachmentUrl(request.TicketId, copyIds[i]);
             }
         }
 
         if (replacements.Count == 0)
             return new MaterializedBodyReferences(body, ids);
 
-        var rewritten = BodyAttachmentUrlRegex.Replace(body,
+        var rewritten = OutboundBodyUrls.BodyAttachmentUrl().Replace(body,
             m => replacements.TryGetValue(m.Value, out var replacement) ? replacement : m.Value);
         return new MaterializedBodyReferences(rewritten, ids);
     }
-
-    /// Distinct compose-template image ids referenced anywhere in the body,
-    /// in first-appearance order. Internal so tests can pin the URL contract
-    /// shared by the upload endpoint, the frontend editor, and this rewrite.
-    internal static IReadOnlyList<Guid> ExtractComposeTemplateImageIds(string bodyHtml)
-    {
-        if (string.IsNullOrEmpty(bodyHtml)) return Array.Empty<Guid>();
-        var ids = new List<Guid>();
-        foreach (Match m in ComposeTemplateImageUrlRegex.Matches(bodyHtml))
-        {
-            if (Guid.TryParse(m.Groups[1].Value, out var id) && !ids.Contains(id))
-                ids.Add(id);
-        }
-        return ids;
-    }
-
-    /// The canonical URL the upload endpoint returns and the template editor
-    /// embeds — the single string both sides of the rewrite agree on.
-    internal static string ComposeTemplateImageUrl(Guid imageId)
-        => $"/api/compose-templates/images/{imageId}";
 }

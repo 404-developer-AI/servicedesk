@@ -27,7 +27,7 @@ namespace Servicedesk.Api.Tests;
 /// Focused coverage for the v0.0.12 step 2 attachment additions to
 /// <see cref="OutboundMailService"/>: inline-cid rewrite, total-bytes cap,
 /// and ownership-guard on staged attachment ids.
-public sealed class OutboundMailServiceTests
+public sealed partial class OutboundMailServiceTests
 {
     private static readonly Guid TicketId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid AuthorId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -211,7 +211,7 @@ public sealed class OutboundMailServiceTests
             $"<img src=\"/api/tickets/{OtherTicketId}/mail/{m}/attachments/{x}\">" +
             $"<img src=\"/api/tickets/{TicketId}/attachments/{a}?inline=true\">";
 
-        var refs = OutboundMailService.ExtractBodyAttachmentReferences(body);
+        var refs = OutboundBodyUrls.ExtractBodyAttachmentReferences(body);
 
         Assert.Equal(2, refs.Count);
         Assert.Equal(a, refs[0].AttachmentId);

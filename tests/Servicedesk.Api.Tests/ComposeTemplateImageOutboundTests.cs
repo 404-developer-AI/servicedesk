@@ -18,9 +18,9 @@ public sealed class ComposeTemplateImageOutboundTests
     [Fact]
     public void Url_builder_and_extractor_agree()
     {
-        var url = OutboundMailService.ComposeTemplateImageUrl(ImageA);
+        var url = OutboundBodyUrls.ComposeTemplateImageUrl(ImageA);
 
-        var ids = OutboundMailService.ExtractComposeTemplateImageIds($"<img src=\"{url}\">");
+        var ids = OutboundBodyUrls.ExtractComposeTemplateImageIds($"<img src=\"{url}\">");
 
         Assert.Equal(new[] { ImageA }, ids);
     }
@@ -32,7 +32,7 @@ public sealed class ComposeTemplateImageOutboundTests
             $"<p>hi</p><img src=\"/api/compose-templates/images/{ImageB}\">" +
             $"<img src=\"/api/compose-templates/images/{ImageA}\">";
 
-        var ids = OutboundMailService.ExtractComposeTemplateImageIds(body);
+        var ids = OutboundBodyUrls.ExtractComposeTemplateImageIds(body);
 
         Assert.Equal(new[] { ImageB, ImageA }, ids);
     }
@@ -40,10 +40,10 @@ public sealed class ComposeTemplateImageOutboundTests
     [Fact]
     public void Duplicate_references_yield_one_id()
     {
-        var url = OutboundMailService.ComposeTemplateImageUrl(ImageA);
+        var url = OutboundBodyUrls.ComposeTemplateImageUrl(ImageA);
         var body = $"<img src=\"{url}\"><p>text</p><img src=\"{url}\">";
 
-        var ids = OutboundMailService.ExtractComposeTemplateImageIds(body);
+        var ids = OutboundBodyUrls.ExtractComposeTemplateImageIds(body);
 
         Assert.Equal(new[] { ImageA }, ids);
     }
@@ -55,7 +55,7 @@ public sealed class ComposeTemplateImageOutboundTests
         // clients that alter casing; the rewrite is case-insensitive end-to-end.
         var body = $"<img src=\"/API/COMPOSE-TEMPLATES/IMAGES/{ImageA.ToString().ToUpperInvariant()}\">";
 
-        var ids = OutboundMailService.ExtractComposeTemplateImageIds(body);
+        var ids = OutboundBodyUrls.ExtractComposeTemplateImageIds(body);
 
         Assert.Equal(new[] { ImageA }, ids);
     }
@@ -67,6 +67,6 @@ public sealed class ComposeTemplateImageOutboundTests
     [InlineData("<img src=\"/api/compose-templates/images/not-a-guid\">")]
     public void Non_template_image_bodies_yield_nothing(string body)
     {
-        Assert.Empty(OutboundMailService.ExtractComposeTemplateImageIds(body));
+        Assert.Empty(OutboundBodyUrls.ExtractComposeTemplateImageIds(body));
     }
 }
