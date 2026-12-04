@@ -26,8 +26,8 @@
 989 src/Servicedesk.Infrastructure/Triggers/TriggerValidator.cs
 986 tests/Servicedesk.Api.Tests/OutboundMailServiceTests.cs
 968 src/Servicedesk.Infrastructure/Integrations/Zammad/ZammadDryRunWorker.cs
-968 src/Servicedesk.Web/src/pages/settings/templates/FormTemplatesPanel.tsx
 966 src/Servicedesk.Infrastructure/DependencyInjection.cs
+966 src/Servicedesk.Web/src/pages/settings/templates/FormTemplatesPanel.tsx
 954 src/Servicedesk.Web/src/pages/settings/TriggersSettingsPage.tsx
 921 src/Servicedesk.Api/Auth/AuthEndpoints.cs
 909 src/Servicedesk.Infrastructure/Integrations/Zammad/ZammadKbImportWorker.cs
