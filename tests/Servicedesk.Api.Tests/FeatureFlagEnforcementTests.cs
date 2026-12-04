@@ -91,6 +91,9 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
     [InlineData("POST", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes")]
     [InlineData("PUT", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes/00000000-0000-0000-0000-000000000002")]
     [InlineData("DELETE", "/api/maintenance/members/00000000-0000-0000-0000-000000000001/notes/00000000-0000-0000-0000-000000000002")]
+    // contracts_enabled (in-handler check) — Microsoft 365 matching mailboxes + report exclusion
+    [InlineData("GET", "/api/contracts/m365/companies/00000000-0000-0000-0000-000000000001/mailboxes")]
+    [InlineData("PUT", "/api/contracts/m365/companies/00000000-0000-0000-0000-000000000001/mailboxes/00000000-0000-0000-0000-000000000002/excluded")]
     // customer_hours_enabled (v0.1.70 — Insights → Customer hours)
     [InlineData("GET", "/api/insights/customer-hours")]
     [InlineData("GET", "/api/insights/customer-hours/companies")]

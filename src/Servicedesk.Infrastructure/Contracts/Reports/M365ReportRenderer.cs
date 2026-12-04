@@ -71,14 +71,17 @@ public static class M365ReportRenderer
         };
     }
 
+    /// Mailboxes an agent excluded (the "Exclude" column on the matching page)
+    /// never reach a report — not the table, the counts or the PDF. Then
     /// "unprotected" keeps mailboxes unprotected on at least one *available*
-    /// protection axis (the action-needed view); "all" keeps everything.
+    /// protection axis (the action-needed view); "all" keeps the rest.
     private static List<M365EnrichedMailbox> FilterByScope(M365CompanyMailboxView view, string scope)
     {
+        var included = view.Mailboxes.Where(m => !m.Excluded);
         if (!string.Equals(scope, "unprotected", StringComparison.OrdinalIgnoreCase))
-            return view.Mailboxes.ToList();
+            return included.ToList();
 
-        return view.Mailboxes.Where(m =>
+        return included.Where(m =>
             (view.SpamFilterAvailable && m.SpamFilterProtected == false) ||
             (view.VeeamAvailable && m.ExchangeProtected == false) ||
             (view.VeeamAvailable && m.OneDriveProtected == false)).ToList();

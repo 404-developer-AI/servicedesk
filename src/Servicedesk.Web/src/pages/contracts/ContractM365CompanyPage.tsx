@@ -1,4 +1,3 @@
-import { formatDateTimeMedium } from "@/lib/dateFormat";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -6,13 +5,14 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   ChevronLeft,
+  EyeOff,
   Inbox,
   Plug,
   Power,
   RefreshCw,
   Send,
 } from "lucide-react";
-import { contractM365Api, type M365Mailbox } from "@/lib/contract-m365-api";
+import { contractM365Api, type M365CompanyMailboxes, type M365Mailbox } from "@/lib/contract-m365-api";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -29,6 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import { contractReportsApi } from "@/lib/contractReports-api";
 import { SendReportModal } from "./reports/SendReportModal";
+import { MailboxRow } from "./m365/MailboxRow";
 
 /// One company's synced Microsoft 365 mailboxes, reached from the matching list.
 /// Shows the connection state + the same mailbox classification the probe
@@ -78,7 +79,33 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
     onError: () => toast.error("Could not disconnect."),
   });
 
-  const mailboxes = data?.mailboxes ?? [];
+  // Per-mailbox "Exclude from report" — remembered server-side until unticked.
+  // Optimistic so the tick feels instant; a failure rolls back.
+  const setExcluded = useMutation({
+    mutationFn: (v: { objectId: string; excluded: boolean }) =>
+      contractM365Api.setMailboxExcluded(companyId, v.objectId, v.excluded),
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey });
+      const previous = qc.getQueryData<M365CompanyMailboxes>(queryKey);
+      qc.setQueryData<M365CompanyMailboxes>(queryKey, (old) =>
+        old && {
+          ...old,
+          mailboxes: old.mailboxes.map((m) => (m.objectId === v.objectId ? { ...m, excluded: v.excluded } : m)),
+        },
+      );
+      return { previous };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.previous) qc.setQueryData(queryKey, ctx.previous);
+      toast.error("Could not save the exclusion.");
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey }),
+  });
+
+  const mailboxes = useMemo(() => data?.mailboxes ?? [], [data]);
+  // The report (and so its header chips) only covers mailboxes that are not excluded.
+  const reported = useMemo(() => mailboxes.filter((m) => !m.excluded), [mailboxes]);
+  const excludedCount = mailboxes.length - reported.length;
   const spamFilterAvailable = data?.spamFilterAvailable ?? false;
   const veeamAvailable = data?.veeamAvailable ?? false;
   const byType = useMemo(() => summariseByType(mailboxes), [mailboxes]);
@@ -90,7 +117,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
     const tally = (pick: (m: (typeof mailboxes)[number]) => boolean | null | undefined) => {
       let total = 0;
       let ok = 0;
-      for (const m of mailboxes) {
+      for (const m of reported) {
         const v = pick(m);
         if (v === null || v === undefined) continue;
         total++;
@@ -100,7 +127,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
     };
     // Unique mailboxes with a backup licence in use = at least one of
     // OneDrive / Exchange backed up (a mailbox with both still counts once).
-    const backupLicenseUsed = mailboxes.filter(
+    const backupLicenseUsed = reported.filter(
       (m) => m.onedriveProtected === true || m.exchangeProtected === true,
     ).length;
     return {
@@ -109,7 +136,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
       exchange: tally((m) => m.exchangeProtected),
       backupLicenseUsed,
     };
-  }, [mailboxes]);
+  }, [reported]);
 
   const lastSentQ = useQuery({
     queryKey: ["contract-report-last-sent"],
@@ -154,22 +181,22 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <span tabIndex={mailboxes.length === 0 ? 0 : undefined}>
+                <span tabIndex={reported.length === 0 ? 0 : undefined}>
                   <Button
                     size="sm"
                     variant="outline"
                     className="gap-1.5"
                     onClick={() => setSendOpen(true)}
-                    disabled={mailboxes.length === 0}
+                    disabled={reported.length === 0}
                   >
                     <Send className="h-3.5 w-3.5" />
                     Send report
                   </Button>
                 </span>
               </TooltipTrigger>
-              {mailboxes.length === 0 && (
+              {reported.length === 0 && (
                 <TooltipContent className="border border-glass-strong bg-popover text-popover-foreground">
-                  No mailboxes synced yet
+                  {mailboxes.length === 0 ? "No mailboxes synced yet" : "Every mailbox is excluded from the report"}
                 </TooltipContent>
               )}
             </Tooltip>
@@ -245,7 +272,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
         </div>
       )}
 
-      {mailboxes.length > 0 && (spamFilterAvailable || veeamAvailable || byType.length > 0) && (
+      {mailboxes.length > 0 && (spamFilterAvailable || veeamAvailable || byType.length > 0 || excludedCount > 0) && (
         <div className="flex flex-wrap items-center gap-2">
           {spamFilterAvailable && (
             <ProtectionChip tone="blue" label="Spam filter" ok={protection.spam.ok} total={protection.spam.total} />
@@ -255,7 +282,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
               tone="green"
               label="Backup license used"
               ok={protection.backupLicenseUsed}
-              total={mailboxes.length}
+              total={reported.length}
             />
           )}
           {veeamAvailable && (
@@ -263,6 +290,13 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
           )}
           {veeamAvailable && (
             <ProtectionChip tone="grey" label="Exchange backup" ok={protection.exchange.ok} total={protection.exchange.total} />
+          )}
+          {excludedCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-glass bg-glass px-2.5 py-1 text-xs text-muted-foreground">
+              <EyeOff className="h-3 w-3" />
+              <span className="tabular-nums text-foreground">{excludedCount}</span>
+              excluded from reports
+            </span>
           )}
           {byType.map((t) => (
             <span
@@ -301,6 +335,19 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-glass text-left text-[11px] uppercase tracking-wider text-muted-foreground/70">
+                    <th className="w-px whitespace-nowrap px-3 py-2.5 font-medium">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex cursor-help items-center gap-1">
+                            <EyeOff className="h-3 w-3" />
+                            Exclude from report
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs border border-glass-strong bg-popover text-popover-foreground">
+                          Ticked mailboxes are left out of every report sent to the customer, until you untick them.
+                        </TooltipContent>
+                      </Tooltip>
+                    </th>
                     <th className="px-3 py-2.5 font-medium">Type</th>
                     <th className="px-3 py-2.5 font-medium">Name</th>
                     <th className="px-3 py-2.5 font-medium">UPN</th>
@@ -324,6 +371,7 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
                       mailbox={m}
                       showSpamFilter={spamFilterAvailable}
                       showVeeam={veeamAvailable}
+                      onExcludedChange={(excluded) => setExcluded.mutate({ objectId: m.objectId, excluded })}
                     />
                   ))}
                 </tbody>
@@ -336,129 +384,6 @@ export function ContractM365CompanyPage({ companyId }: { companyId: string }) {
   );
 }
 
-function MailboxRow({
-  mailbox,
-  showSpamFilter,
-  showVeeam,
-}: {
-  mailbox: M365Mailbox;
-  showSpamFilter: boolean;
-  showVeeam: boolean;
-}) {
-  return (
-    <tr className="border-b border-glass align-top transition-colors hover:bg-glass-hover">
-      <td className="px-3 py-2.5">
-        <span className="inline-flex rounded-full border border-glass bg-glass px-2 py-0.5 text-[11px] capitalize text-muted-foreground">
-          {mailbox.mailboxType ?? "—"}
-        </span>
-      </td>
-      <td className="px-3 py-2.5 text-foreground">{mailbox.displayName || "—"}</td>
-      <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{mailbox.upn || mailbox.mail || "—"}</td>
-      <td className="px-3 py-2.5">
-        {mailbox.enabled === null ? (
-          <span className="text-muted-foreground">—</span>
-        ) : mailbox.enabled ? (
-          <span className="text-emerald-300">Yes</span>
-        ) : (
-          <span className="text-rose-300">No</span>
-        )}
-      </td>
-      {showSpamFilter && (
-        <td className="px-3 py-2.5">
-          <SpamFilterBadge protected_={mailbox.spamFilterProtected} />
-        </td>
-      )}
-      {showVeeam && (
-        <>
-          <td className="px-3 py-2.5">
-            <BackupBadge
-              protected_={mailbox.onedriveProtected}
-              restorePoints={mailbox.onedriveRestorePoints}
-              lastBackupUtc={mailbox.onedriveLastBackupUtc}
-            />
-          </td>
-          <td className="px-3 py-2.5">
-            <BackupBadge
-              protected_={mailbox.exchangeProtected}
-              restorePoints={mailbox.exchangeRestorePoints}
-              lastBackupUtc={mailbox.exchangeLastBackupUtc}
-            />
-          </td>
-        </>
-      )}
-      <td className="px-3 py-2.5 text-xs text-muted-foreground">{mailbox.licenses || "—"}</td>
-    </tr>
-  );
-}
-
-/// Veeam backup verdict for one mailbox+service. Protected = VSPC has a backup
-/// object for this display name in that repository; hovering the pill reveals
-/// the last-backup time and how many restore points we hold. Unprotected = the
-/// company is in VSPC but this mailbox has no backup object for the service.
-function BackupBadge({
-  protected_,
-  restorePoints,
-  lastBackupUtc,
-}: {
-  protected_: boolean | null;
-  restorePoints: number | null;
-  lastBackupUtc: string | null;
-}) {
-  if (protected_ === null) return <span className="text-muted-foreground">—</span>;
-  if (!protected_) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-glass-strong bg-glass-strong px-2 py-0.5 text-[11px] text-muted-foreground">
-        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" /> Unprotected
-      </span>
-    );
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex cursor-default items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Protected
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="border border-glass-strong bg-popover text-popover-foreground">
-        <div className="space-y-0.5">
-          <div className="text-[11px] text-muted-foreground">
-            Last backup:{" "}
-            <span className="text-foreground">{formatBackupStamp(lastBackupUtc)}</span>
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Restore points:{" "}
-            <span className="tabular-nums text-foreground">{restorePoints ?? 0}</span>
-          </div>
-        </div>
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/// Absolute, server-sourced backup timestamp for the Protected pill hover.
-function formatBackupStamp(iso: string | null): string {
-  if (!iso) return "unknown";
-  return formatDateTimeMedium(iso);
-}
-
-/// Sophos spam-filter verdict for one mailbox. Protected = its address is in
-/// the matched Sophos tenant's mailbox set; Unprotected = it is not.
-function SpamFilterBadge({ protected_ }: { protected_: boolean | null }) {
-  if (protected_ === null) return <span className="text-muted-foreground">—</span>;
-  return protected_ ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Protected
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-glass-strong bg-glass-strong px-2 py-0.5 text-[11px] text-muted-foreground">
-      <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50" /> Unprotected
-    </span>
-  );
-}
-
-/// Header summary chip: a labelled count (e.g. "Spam filter 9/15"). The tone is
-/// brand-coded rather than coverage-coded — Sophos blue for the spam filter,
-/// Veeam green for backup licences, neutral grey for everything else.
 type ChipTone = "blue" | "green" | "grey";
 
 const CHIP_TONES: Record<ChipTone, string> = {

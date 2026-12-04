@@ -56,6 +56,9 @@ export type M365Mailbox = {
   onedriveProtected: boolean | null;
   onedriveRestorePoints: number | null;
   onedriveLastBackupUtc: string | null;
+  // Left out of every customer report until it is unticked again (kept
+  // across syncs).
+  excluded: boolean;
 };
 export type M365CompanyMailboxes = {
   companyId: string;
@@ -110,5 +113,11 @@ export const contractM365Api = {
     request<M365CompanyMailboxes>(
       "GET",
       `/api/contracts/m365/companies/${companyId}/mailboxes`,
+    ),
+  setMailboxExcluded: (companyId: string, objectId: string, excluded: boolean) =>
+    request<{ excluded: boolean }>(
+      "PUT",
+      `/api/contracts/m365/companies/${companyId}/mailboxes/${encodeURIComponent(objectId)}/excluded`,
+      { excluded },
     ),
 };

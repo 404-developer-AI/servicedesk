@@ -48,7 +48,13 @@ public interface IM365TenantStore
     Task ReplaceMailboxesAsync(
         Guid companyId, IReadOnlyList<M365MailboxRow> rows, DateTime nowUtc, CancellationToken ct);
 
+    /// The synced mailboxes with their report exclusion flag.
     Task<IReadOnlyList<M365MailboxRow>> GetMailboxesAsync(Guid companyId, CancellationToken ct);
+
+    /// Excludes a mailbox from customer reports (kept across syncs until it
+    /// is included again), or includes it again. Excluding needs a synced
+    /// mailbox of this company (false otherwise); including always succeeds.
+    Task<bool> SetMailboxExcludedAsync(Guid companyId, string objectId, bool excluded, Guid userId, CancellationToken ct);
 
     Task SaveSyncStateAsync(M365CompanySyncRow state, CancellationToken ct);
 
@@ -242,21 +248,52 @@ public sealed class M365TenantStore : IM365TenantStore
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         var rows = await conn.QueryAsync<M365MailboxRow>(new CommandDefinition(
             """
-            SELECT object_id    AS ObjectId,
-                   mailbox_type AS MailboxType,
-                   display_name AS DisplayName,
-                   given_name   AS GivenName,
-                   surname      AS Surname,
-                   upn          AS Upn,
-                   mail         AS Mail,
-                   enabled      AS Enabled,
-                   licenses     AS Licenses
-              FROM m365_mailboxes
-             WHERE company_id = @companyId
-             ORDER BY mailbox_type ASC NULLS LAST, display_name ASC NULLS LAST
+            SELECT m.object_id    AS ObjectId,
+                   m.mailbox_type AS MailboxType,
+                   m.display_name AS DisplayName,
+                   m.given_name   AS GivenName,
+                   m.surname      AS Surname,
+                   m.upn          AS Upn,
+                   m.mail         AS Mail,
+                   m.enabled      AS Enabled,
+                   m.licenses     AS Licenses,
+                   (x.object_id IS NOT NULL) AS Excluded
+              FROM m365_mailboxes m
+              LEFT JOIN m365_mailbox_exclusions x
+                ON x.company_id = m.company_id AND x.object_id = m.object_id
+             WHERE m.company_id = @companyId
+             ORDER BY m.mailbox_type ASC NULLS LAST, m.display_name ASC NULLS LAST
             """,
             new { companyId }, cancellationToken: ct));
         return rows.ToList();
+    }
+
+    public async Task<bool> SetMailboxExcludedAsync(
+        Guid companyId, string objectId, bool excluded, Guid userId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        if (!excluded)
+        {
+            await conn.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM m365_mailbox_exclusions WHERE company_id = @companyId AND object_id = @objectId",
+                new { companyId, objectId }, cancellationToken: ct));
+            return true;
+        }
+
+        // Only a synced mailbox of this company can be excluded; a repeat is a no-op.
+        var inserted = await conn.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO m365_mailbox_exclusions (company_id, object_id, excluded_by_user_id)
+            SELECT m.company_id, m.object_id, @userId
+              FROM m365_mailboxes m
+             WHERE m.company_id = @companyId AND m.object_id = @objectId
+            ON CONFLICT (company_id, object_id) DO NOTHING
+            """,
+            new { companyId, objectId, userId }, cancellationToken: ct));
+        if (inserted > 0) return true;
+        return await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM m365_mailbox_exclusions WHERE company_id = @companyId AND object_id = @objectId)",
+            new { companyId, objectId }, cancellationToken: ct));
     }
 
     public async Task SaveSyncStateAsync(M365CompanySyncRow state, CancellationToken ct)

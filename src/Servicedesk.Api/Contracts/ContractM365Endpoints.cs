@@ -37,6 +37,8 @@ public static class ContractM365Endpoints
         group.MapPost("/companies/{companyId:guid}/sync", SyncNow).WithName("SyncM365Company");
         group.MapPost("/companies/{companyId:guid}/disconnect", Disconnect).WithName("DisconnectM365Company");
         group.MapGet("/companies/{companyId:guid}/mailboxes", GetMailboxes).WithName("GetM365CompanyMailboxes");
+        group.MapPut("/companies/{companyId:guid}/mailboxes/{objectId}/excluded", SetMailboxExcluded)
+            .WithName("SetM365MailboxExcluded");
 
         return group;
     }
@@ -357,9 +359,10 @@ public static class ContractM365Endpoints
                 mail = m.Mail,
                 enabled = m.Enabled,
                 licenses = m.Licenses,
+                excluded = m.Excluded,
                 spamFilterProtected = m.SpamFilterProtected,
-                // Per-service Veeam backup status; null when Veeam is off or
-                // the company is not known in VSPC.
+                // Per-service Veeam backup status; null only when Veeam is off
+                // (a company unknown in VSPC is false = Unprotected).
                 exchangeProtected = m.ExchangeProtected,
                 exchangeRestorePoints = m.ExchangeRestorePoints,
                 exchangeLastBackupUtc = m.ExchangeLastBackupUtc,
@@ -368,6 +371,43 @@ public static class ContractM365Endpoints
                 onedriveLastBackupUtc = m.OneDriveLastBackupUtc,
             }),
         });
+    }
+
+    public sealed record SetExcludedRequest(bool Excluded);
+
+    /// Excludes a mailbox from customer reports, or includes it again. The
+    /// choice is stored per directory object id, so it survives every sync
+    /// until someone unticks it. Excluding needs a synced mailbox of this
+    /// company (404 otherwise). Audited in the M365 integration trail.
+    private static async Task<IResult> SetMailboxExcluded(
+        Guid companyId,
+        string objectId,
+        SetExcludedRequest? body,
+        HttpContext http,
+        IUserService users,
+        IM365TenantStore store,
+        IIntegrationAuditLogger audit,
+        CancellationToken ct)
+    {
+        var (userId, deny) = await RequireContractsFlagAsync(http, users, ct);
+        if (deny is not null) return deny;
+        if (body is null) return Results.BadRequest(new { error = "Body required." });
+        // Entra object ids are GUIDs; anything else never names a synced mailbox.
+        if (!Guid.TryParse(objectId, out _))
+            return Results.BadRequest(new { error = "Invalid mailbox id." });
+
+        if (!await store.SetMailboxExcludedAsync(companyId, objectId, body.Excluded, userId, ct))
+            return Results.NotFound();
+
+        var (actor, role) = ActorContext.Resolve(http);
+        await audit.LogAsync(new IntegrationAuditEvent(
+            Integration: M365EventTypes.Integration,
+            EventType: body.Excluded ? M365EventTypes.MailboxExcluded : M365EventTypes.MailboxIncluded,
+            Outcome: IntegrationAuditOutcome.Ok,
+            ActorId: actor,
+            ActorRole: role,
+            Payload: new { companyId, objectId }), ct);
+        return Results.Ok(new { excluded = body.Excluded });
     }
 
     /// 32 random bytes, URL-safe base64 — unguessable single-use consent token.

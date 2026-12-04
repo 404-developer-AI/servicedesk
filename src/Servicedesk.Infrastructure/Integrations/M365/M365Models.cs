@@ -49,6 +49,10 @@ public sealed class M365MailboxRow
     public string? Mail { get; set; }
     public bool? Enabled { get; set; }
     public string? Licenses { get; set; }
+
+    /// Read side only: the mailbox is in <c>m365_mailbox_exclusions</c> (left
+    /// out of customer reports). Never written or hashed by the sync.
+    public bool Excluded { get; set; }
 }
 
 /// Per-company sync metadata. <see cref="ContentHash"/> lets a tick cheaply

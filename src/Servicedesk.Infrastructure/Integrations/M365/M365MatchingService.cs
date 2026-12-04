@@ -23,6 +23,9 @@ public sealed class M365EnrichedMailbox
     public bool? Enabled { get; set; }
     public string? Licenses { get; set; }
 
+    /// Left out of customer reports (the "Exclude" column; kept across syncs).
+    public bool Excluded { get; set; }
+
     public bool? SpamFilterProtected { get; set; }
 
     public bool? ExchangeProtected { get; set; }
@@ -144,6 +147,7 @@ public sealed class M365MatchingService : IM365MatchingService
                 Mail = m.Mail,
                 Enabled = m.Enabled,
                 Licenses = m.Licenses,
+                Excluded = m.Excluded,
                 SpamFilterProtected = ProtectedFor(m.Mail, m.Upn),
                 ExchangeProtected = veeamAvailable ? backup?.ExchangeProtected ?? false : (bool?)null,
                 ExchangeRestorePoints = backup?.ExchangeRestorePoints,

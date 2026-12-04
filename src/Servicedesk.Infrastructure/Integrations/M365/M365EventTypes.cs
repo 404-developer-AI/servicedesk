@@ -23,4 +23,7 @@ public static class M365EventTypes
     public const string ConsentRejected  = "integration.m365.consent.rejected";
     public const string Disconnected     = "integration.m365.disconnected";
     public const string SyncTick         = "integration.m365.sync.tick";
+    // A mailbox left out of (or put back into) customer reports.
+    public const string MailboxExcluded  = "integration.m365.mailbox.excluded";
+    public const string MailboxIncluded  = "integration.m365.mailbox.included";
 }

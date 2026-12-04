@@ -5025,6 +5025,19 @@ public sealed class DatabaseBootstrapper : IHostedService
         CREATE INDEX IF NOT EXISTS ix_m365_mailboxes_mail_trgm
             ON m365_mailboxes USING GIN (mail gin_trgm_ops);
 
+        -- Mailboxes an agent excluded from the customer report (Contracts →
+        -- Microsoft 365 matching, "Exclude" column). Its own table because
+        -- every sync replaces m365_mailboxes wholesale; keyed on the directory
+        -- object id so the choice survives syncs, renames and a reconnect —
+        -- it holds until someone unticks it. Cascades with the company.
+        CREATE TABLE IF NOT EXISTS m365_mailbox_exclusions (
+            company_id          UUID        NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+            object_id           TEXT        NOT NULL,
+            excluded_by_user_id UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            excluded_utc        TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (company_id, object_id)
+        );
+
         -- ===================================================================
         -- Contract reports (v0.1.x). Agent-authored email templates plus a
         -- per-company "Send report" audit trail. Lives behind the Contracts

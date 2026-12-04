@@ -95,6 +95,32 @@ public sealed class M365ReportRendererTests
         Assert.Equal("Hello Acme", M365ReportRenderer.ApplyScalarTokens("Hello {{company.name}}", tokens));
     }
 
+    [Theory]
+    [InlineData(ReportScope.All)]
+    [InlineData(ReportScope.Unprotected)]
+    public void Excluded_mailboxes_never_reach_the_report(string scope)
+    {
+        var view = new M365CompanyMailboxView
+        {
+            CompanyId = Guid.NewGuid(),
+            SpamFilterAvailable = true,
+            VeeamAvailable = true,
+            Mailboxes = new[]
+            {
+                Mb("Kept", spam: false, ex: false, od: false),
+                Mb("Meeting Room", spam: false, ex: false, od: false),
+            },
+        };
+        view.Mailboxes[1].Excluded = true;
+
+        var result = M365ReportRenderer.Render(view, new[] { "name", "spam", "exchange" }, scope);
+
+        Assert.Equal(1, result.MailboxCount);
+        Assert.Equal(1, result.SpamTotal);
+        Assert.Equal(1, result.ExchangeTotal);
+        Assert.DoesNotContain("Meeting Room", result.TableHtml);
+    }
+
     private static M365EnrichedMailbox Mb(string name, bool? spam, bool? ex, bool? od) => new()
     {
         ObjectId = Guid.NewGuid().ToString(),
