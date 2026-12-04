@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { randomId } from "@/lib/randomId";
 
 export type PendingFile = { localId: string; file: File };
 
@@ -23,11 +24,7 @@ type Props = {
   autoFocus?: boolean;
 };
 
-function newLocalId() {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+const newLocalId = randomId;
 
 /// Reduced composer for customers: the shared Tiptap editor without any
 /// agent affordances (mentions, templates, signatures, inline image
@@ -134,12 +131,4 @@ export function PortalComposer({
       </div>
     </div>
   );
-}
-
-/// Decides whether the editor holds anything but whitespace. Parsed with
-/// DOMParser (inert: no scripts run, nothing is rendered) and read back as
-/// textContent, which also decodes entities like &nbsp;.
-export function htmlHasText(html: string): boolean {
-  const text = new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
-  return text.replace(/ /g, " ").trim().length > 0;
 }

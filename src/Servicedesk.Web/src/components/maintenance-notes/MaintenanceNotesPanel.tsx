@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/http";
 import { MAINTENANCE_NOTES_KEY, type MaintenanceNote, type MaintenanceNotesDoor } from "@/lib/maintenance-notes-api";
 import { cn } from "@/lib/utils";
 import { MaintenanceNotesHistoryDialog } from "./MaintenanceNotesHistoryDialog";
+import { htmlHasText } from "@/lib/sanitize";
 
 /// v0.1.67 — the maintenance notes of one plan member, the same on a round
 /// ticket and in the planner: the original (oldest note written in the
@@ -70,7 +71,7 @@ export function MaintenanceNotesPanel({
         placeholder="What should the next technician know? No passwords — use the password vault." />
       <div className="flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)} disabled={save.isPending}>Cancel</Button>
-        <Button type="button" size="sm" onClick={() => save.mutate()} disabled={save.isPending || !draft.replace(/<[^>]*>/g, "").trim()}>
+        <Button type="button" size="sm" onClick={() => save.mutate()} disabled={save.isPending || !htmlHasText(draft)}>
           {save.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Save
         </Button>
       </div>

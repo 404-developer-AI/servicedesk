@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasDotSegment, installClientVersionFetch } from "@/lib/clientVersion";
-import { htmlHasText } from "@/portal/PortalComposer";
+import { htmlHasText } from "@/lib/sanitize";
 
 // The global fetch wrapper refuses /api request strings whose path holds a
 // dot-segment, so an unencoded id can never re-route a call to another endpoint.

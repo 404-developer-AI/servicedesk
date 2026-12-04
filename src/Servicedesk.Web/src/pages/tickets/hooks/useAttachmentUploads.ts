@@ -1,6 +1,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { ApiError, ticketApi, type TicketAttachmentMeta } from "@/lib/ticket-api";
+import { randomId } from "@/lib/randomId";
 
 /// Lifecycle of a single in-flight or completed upload.
 /// `pending` → upload is streaming; the chip shows a spinner.
@@ -34,10 +35,7 @@ export function useAttachmentUploads(ticketId: string) {
 
   const upload = React.useCallback(
     async (file: File): Promise<TicketAttachmentMeta | null> => {
-      const localId =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const localId = randomId();
       setItems((prev) => [
         ...prev,
         { localId, filename: file.name, size: file.size, status: "pending" },

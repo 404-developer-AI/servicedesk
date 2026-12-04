@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { apiErrorMessage } from "@/lib/http";
 import { portalTicketApi } from "@/lib/portal-api";
-import { PortalComposer, htmlHasText, type PendingFile } from "@/portal/PortalComposer";
+import { PortalComposer, type PendingFile } from "@/portal/PortalComposer";
+import { htmlHasText } from "@/lib/sanitize";
 import { usePortalConfig } from "@/portal/PortalAuthLayout";
 import { usePortalCompany, usePortalMe } from "@/portal/portalShared";
 

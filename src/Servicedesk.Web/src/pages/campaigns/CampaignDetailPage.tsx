@@ -22,6 +22,7 @@ import { CampaignRecipientTable } from "./components/CampaignRecipientTable";
 import { CampaignPreviewDialog } from "./components/CampaignPreviewDialog";
 import { CampaignSendDialog } from "./components/CampaignSendDialog";
 import { CampaignRoundHistory } from "./components/CampaignRoundHistory";
+import { htmlHasText } from "@/lib/sanitize";
 
 type Tab = "recipients" | "message" | "history";
 
@@ -116,7 +117,7 @@ function CampaignView({
   const queued = campaign.rounds.reduce((n, r) => n + r.queued, 0);
   const failed = campaign.recipients.filter((r) => r.state === "Failed").length;
   const notSent = campaign.recipients.filter((r) => r.state === "NotSent").length;
-  const messageReady = !!campaign.subject.trim() && !!campaign.bodyHtml.replace(/<[^>]*>/g, "").trim();
+  const messageReady = !!campaign.subject.trim() && htmlHasText(campaign.bodyHtml);
 
   return (
     <div className="sd-campaign flex min-h-0 w-full flex-1 flex-col gap-5">

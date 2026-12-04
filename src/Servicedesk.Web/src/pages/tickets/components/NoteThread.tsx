@@ -22,6 +22,7 @@ import {
   type NoteThreadData,
   type ReplyNode,
 } from "@/lib/note-threads-api";
+import { htmlHasContent } from "@/lib/sanitize";
 
 /// Visual indent stops here; deeper replies keep this indent and show whom
 /// they answer, so long threads never drift off the card.
@@ -30,8 +31,7 @@ const MAX_INDENT = 3;
 const EMPTY: NoteThreadData = { replies: [], noteLikes: [], replyLikes: new Map() };
 
 /// v0.1.58 — a reply may be just a pasted screenshot.
-const isEmptyReply = (html: string) =>
-  html.replace(/<[^>]*>/g, "").trim().length === 0 && !/<img\b/i.test(html);
+const isEmptyReply = (html: string) => !htmlHasContent(html);
 
 const localPart = (email: string | null | undefined) => (email ? email.split("@")[0] : "someone");
 

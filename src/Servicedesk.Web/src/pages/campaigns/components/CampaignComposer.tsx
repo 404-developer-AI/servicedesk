@@ -10,6 +10,7 @@ import { TokenVariableMenu } from "@/components/TokenVariableMenu";
 import { composeTemplatesApi } from "@/lib/composeTemplates-api";
 import { errorMessage } from "@/lib/http";
 import { campaignKeys, campaignsApi, type CampaignDetail } from "@/lib/campaigns-api";
+import { htmlHasText } from "@/lib/sanitize";
 
 type EditorHandle = {
   chain: () => { focus: () => { insertContent: (content: string) => { run: () => void } } };
@@ -89,7 +90,7 @@ export function CampaignComposer({ campaign, readOnly }: { campaign: CampaignDet
     setTemplateId(tpl.id);
     setBodyHtml(tpl.bodyHtml);
     editorRef.current?.commands.setContent(tpl.bodyHtml);
-    if (previous.body.replace(/<[^>]*>/g, "").trim()) {
+    if (htmlHasText(previous.body)) {
       toast.message(`Message replaced by “${tpl.name}”`, {
         action: {
           label: "Undo",

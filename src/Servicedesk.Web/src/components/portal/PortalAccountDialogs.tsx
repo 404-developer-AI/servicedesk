@@ -18,6 +18,7 @@ import { contactApi } from "@/lib/companies-api";
 import { Eye, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { randomId } from "@/lib/randomId";
 
 // Shared agent-side building blocks for the customer portal: the approve
 // dialog (used on the registration ticket card AND on Settings → Portal),
@@ -66,8 +67,7 @@ type RoleOption = "Member" | "TicketManager";
 export type CompanyLinkRow = { key: string; companyId: string | null; role: RoleOption };
 
 function newRow(companyId: string | null = null, role: RoleOption = "Member"): CompanyLinkRow {
-  const key = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  return { key, companyId, role };
+  return { key: randomId(), companyId, role };
 }
 
 function rowsToLinks(rows: CompanyLinkRow[]): PortalCompanyLinkInput[] {

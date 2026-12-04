@@ -14,7 +14,7 @@ import type {
   ShortTextOrdersAnswer,
 } from "@/lib/forms-api";
 import { escapeHtml } from "@/lib/format";
-import { htmlToText } from "@/lib/sanitize";
+import { htmlHasText } from "@/lib/sanitize";
 import { substituteFormDefault } from "@/lib/composeTokens";
 
 /// v0.1.52 — the in-dialog editing model for a ticket form, plus conversion
@@ -165,11 +165,6 @@ export function shortTextSegments(text: string, orders: FormOrderRef[] | undefin
 export function plainTextToHtml(text: string): string {
   if (text === "") return "";
   return text.split("\n").map((line) => `<p>${escapeHtml(line)}</p>`).join("");
-}
-
-/// Whether a rich-text value holds any visible text.
-export function htmlHasText(html: string): boolean {
-  return htmlToText(html).length > 0;
 }
 
 /// Empty draft for a template, with the admin's defaults applied. With

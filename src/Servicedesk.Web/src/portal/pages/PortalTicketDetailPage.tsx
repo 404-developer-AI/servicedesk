@@ -8,7 +8,8 @@ import { ApiError, apiErrorMessage } from "@/lib/http";
 import { portalPreferencesApi, portalTicketApi, type PortalConversationOrder, type PortalMessage } from "@/lib/portal-api";
 import { cn } from "@/lib/utils";
 import { Eye } from "lucide-react";
-import { PortalComposer, htmlHasText, type PendingFile } from "@/portal/PortalComposer";
+import { PortalComposer, type PendingFile } from "@/portal/PortalComposer";
+import { htmlHasText } from "@/lib/sanitize";
 import { formatBytes } from "@/lib/format";
 import { PriorityDot, StatusPill, usePortalCompany, usePortalDates, usePortalMe } from "@/portal/portalShared";
 

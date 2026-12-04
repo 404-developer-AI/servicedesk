@@ -52,6 +52,7 @@ import { OutlookMappingCard } from "./OutlookMappingCard";
 import { emptyOutlook, outlookIsEmpty, outlookProblems, pruneOutlook } from "./outlookMapping";
 import { TYPE_HINT, TYPE_ICON } from "./formFieldTypeMeta";
 import { AppointmentDaysProps } from "./AppointmentDaysProps";
+import { randomHex, randomId } from "@/lib/randomId";
 
 /// v0.1.52 — Settings → Templates → Forms: the Forms.* settings plus the
 /// catalogue of interactive form templates agents fill in via `::` in the
@@ -60,11 +61,8 @@ import { AppointmentDaysProps } from "./AppointmentDaysProps";
 
 const LIST_KEY = ["form-templates", "list"] as const;
 
-const newId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-const newOptionId = () => Math.random().toString(36).slice(2, 10);
+const newId = randomId;
+const newOptionId = () => randomHex(4);
 
 function newField(type: FormFieldType): FormField {
   return {

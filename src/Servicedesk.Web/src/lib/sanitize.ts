@@ -41,3 +41,14 @@ export function htmlToText(html: string | null | undefined): string {
   const text = new DOMParser().parseFromString(spaced, "text/html").body.textContent ?? "";
   return text.replace(/\s+/g, " ").trim();
 }
+
+/// Whether a rich-text value holds any visible text (parsed, not regex-stripped).
+export function htmlHasText(html: string | null | undefined): boolean {
+  return htmlToText(html).length > 0;
+}
+
+/// Visible text or an inline image (a reply may be just a pasted screenshot).
+export function htmlHasContent(html: string | null | undefined): boolean {
+  if (htmlHasText(html)) return true;
+  return !!html && new DOMParser().parseFromString(stripBaseTags(html), "text/html").body.querySelector("img") !== null;
+}
