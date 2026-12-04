@@ -13,6 +13,7 @@ internal static class CampaignServices
         services.AddSingleton<ICampaignRepository, CampaignRepository>();
         services.AddSingleton<ICampaignRecipientRepository, CampaignRecipientRepository>();
         services.AddSingleton<ICampaignDashboardReader, CampaignDashboardReader>();
+        services.AddSingleton<ICampaignAttentionReader, CampaignAttentionReader>();
         services.AddSingleton<ICampaignOutboxRepository, CampaignOutboxRepository>();
         services.AddSingleton<CampaignSendSignal>();
         // The API replaces this with the SignalR notifier.

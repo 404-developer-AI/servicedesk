@@ -6,9 +6,10 @@ import { CAMPAIGNS_KEY, campaignKeys } from "@/lib/campaigns-api";
 
 /// v0.1.67 — `CampaignChanged(campaignId)` on the shared per-user
 /// notifications hub (sent only to Campaigns flag holders): the outbox sent
-/// a mail, a round finished, or a colleague changed the campaign. Refetches
-/// that campaign (debounced — a round pings once per mail) and the list.
-/// Mounted by the Campaigns pages only.
+/// a mail, a round finished, a customer answered via the link, or a
+/// colleague changed the campaign or a decision. Refetches that campaign
+/// (debounced — a round pings once per mail), the list and the attention
+/// count (red nav dot). Mounted once at shell level, only for flag holders.
 export function useCampaignsSignalR(enabled: boolean) {
   const queryClient = useQueryClient();
 
@@ -25,6 +26,7 @@ export function useCampaignsSignalR(enabled: boolean) {
         for (const id of pending) void queryClient.invalidateQueries({ queryKey: campaignKeys.detail(id) });
         pending.clear();
         void queryClient.invalidateQueries({ queryKey: [...CAMPAIGNS_KEY, "list"] });
+        void queryClient.invalidateQueries({ queryKey: campaignKeys.attention() });
       }, 1_000);
     };
     hub.on("CampaignChanged", handle);

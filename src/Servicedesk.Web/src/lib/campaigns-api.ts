@@ -36,6 +36,12 @@ export interface CampaignListItem {
   lastSentUtc: string | null;
 }
 
+/** Red nav dot + list count: tickets that need a decision, per campaign id. */
+export interface CampaignAttention {
+  total: number;
+  byCampaign: Record<string, number>;
+}
+
 export interface CampaignRound {
   id: string;
   roundNo: number;
@@ -224,6 +230,7 @@ export const campaignKeys = {
   preview: (id: string, ticketId: string) => [...CAMPAIGNS_KEY, "preview", id, ticketId] as const,
   tokens: () => [...CAMPAIGNS_KEY, "tokens"] as const,
   settings: () => [...CAMPAIGNS_KEY, "settings"] as const,
+  attention: () => [...CAMPAIGNS_KEY, "attention"] as const,
 };
 
 const enc = encodeURIComponent;
@@ -237,6 +244,8 @@ export const campaignsApi = {
     return request<{ items: CampaignListItem[] }>("GET", `/api/campaigns/${q ? `?${q}` : ""}`).then((r) => r.items);
   },
   get: (id: string) => request<CampaignDetail>("GET", `/api/campaigns/${enc(id)}`),
+  /** Tickets waiting for a decision (an answer or an expired timer) in the caller's queues. */
+  attention: () => request<CampaignAttention>("GET", "/api/campaigns/attention"),
   create: (input: CreateCampaignInput) =>
     request<{ id: string; added: CampaignAddResult | null }>("POST", "/api/campaigns/", input),
   update: (id: string, input: UpdateCampaignInput) =>

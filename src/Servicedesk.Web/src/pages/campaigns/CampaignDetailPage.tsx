@@ -13,8 +13,6 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ViewTabs } from "@/components/ViewTabs";
-import { useAuth } from "@/auth/authStore";
-import { useCampaignsSignalR } from "@/hooks/useCampaignsSignalR";
 import { errorMessage } from "@/lib/http";
 import {
   CAMPAIGNS_KEY, campaignKeys, campaignsApi, type CampaignDetail, type CampaignRoundKind,
@@ -30,11 +28,9 @@ type Tab = "recipients" | "message" | "history";
 /// v0.1.67 — one campaign: who gets the mail and how they answered (the
 /// dashboard), the message, and the round history. Replies are derived on
 /// the server from each ticket's timeline; the page refetches on the
-/// CampaignChanged push and once a minute to pick up new answers.
+/// CampaignChanged push (shell-level hook) and once a minute to pick up new answers.
 export function CampaignDetailPage() {
   const { campaignId } = useParams({ from: "/campaigns/$campaignId" });
-  const { user } = useAuth();
-  useCampaignsSignalR(!!user?.campaignsEnabled);
   const detail = useQuery({
     queryKey: campaignKeys.detail(campaignId),
     queryFn: () => campaignsApi.get(campaignId),

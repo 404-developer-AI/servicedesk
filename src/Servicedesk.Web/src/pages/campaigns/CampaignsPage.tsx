@@ -24,6 +24,14 @@ export function CampaignsPage() {
     staleTime: 15_000,
   });
   const items = (list.data ?? []).filter((c) => (tab === "archived" ? c.state === "Archived" : c.state !== "Archived"));
+  // Same query as the red nav dot (shell-level push + once a minute).
+  const attention = useQuery({
+    queryKey: campaignKeys.attention(),
+    queryFn: campaignsApi.attention,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const attentionById = attention.data?.byCampaign ?? {};
 
   return (
     <div className="sd-campaigns flex min-h-0 w-full flex-1 flex-col gap-5">
@@ -79,7 +87,7 @@ export function CampaignsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-glass">
-              {items.map((c) => <Row key={c.id} item={c} zone={zone} />)}
+              {items.map((c) => <Row key={c.id} item={c} zone={zone} attention={attentionById[c.id] ?? 0} />)}
             </tbody>
           </table>
         )}
@@ -90,7 +98,7 @@ export function CampaignsPage() {
   );
 }
 
-function Row({ item, zone }: { item: CampaignListItem; zone: string | null }) {
+function Row({ item, zone, attention }: { item: CampaignListItem; zone: string | null; attention: number }) {
   return (
     <tr className="sd-campaign-row hover:bg-glass/60">
       <td className="px-4 py-2.5">
@@ -99,6 +107,15 @@ function Row({ item, zone }: { item: CampaignListItem; zone: string | null }) {
         </Link>
         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           <span>{item.state === "Draft" ? "Draft" : item.state === "Archived" ? "Archived" : "Active"}</span>
+          {attention > 0 && (
+            <span
+              className="sd-campaign-attention inline-flex items-center gap-1 font-medium text-destructive"
+              title="Answers or expired timers waiting for a decision (in your queues)"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden />
+              {formatNumber(attention)} need{attention === 1 ? "s" : ""} attention
+            </span>
+          )}
           {item.projectTicketNumber !== null && (
             <span className="inline-flex items-center gap-1">
               <FolderKanban className="h-3 w-3" /> Project #{item.projectTicketNumber}

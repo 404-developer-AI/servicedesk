@@ -22,9 +22,8 @@ import {
 import { viewApi } from "@/lib/views-api";
 import { settingsApi } from "@/lib/settings-api";
 import { preferencesApi } from "@/lib/preferences-api";
-import { timesheetCommentsApi } from "@/lib/timesheet-api";
 import { authApi } from "@/lib/auth-api";
-import { backofficeFormKeys, backofficeFormsApi } from "@/lib/backoffice-forms-api";
+import { useNavBadges } from "@/shell/useNavBadges";
 import { openCopilotWindow } from "@/lib/copilotWindow";
 import { RecentTickets } from "@/shell/RecentTickets";
 import { ViewRow, ViewsFlyout } from "@/shell/SidebarViews";
@@ -157,32 +156,8 @@ export function Sidebar() {
   const inView = !!activeViewId;
 
   const { user } = useAuth();
-  // v0.0.84 — unread Timesheet → Comments drives a red dot on the Timesheet
-  // nav entry. Only fetched for users with timesheet active; kept fresh by the
-  // shell-level SignalR push (invalidates ["timesheet"]).
-  const hasTimesheet = !!user?.timesheetEnabled || !!user?.timesheetManager;
-  const { data: tsCommentsUnread } = useQuery({
-    queryKey: ["timesheet", "comments", "unread"],
-    queryFn: timesheetCommentsApi.unreadCount,
-    enabled: hasTimesheet,
-    staleTime: 30_000,
-  });
-  const timesheetBadge = (tsCommentsUnread?.count ?? 0) > 0;
-  // v0.1.54 — open Back office forms drive a red dot on that nav entry; kept
-  // fresh by the shell-level BackofficeFormsChanged push.
-  const { data: boCounts } = useQuery({
-    queryKey: backofficeFormKeys.counts(),
-    queryFn: backofficeFormsApi.counts,
-    enabled: !!user?.backofficeFormsEnabled,
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-  });
-  // v0.1.61 — only forms waiting for pickup count; Pending tickets never do.
-  const backofficeBadge = !!user?.backofficeFormsEnabled && (boCounts?.ready ?? 0) > 0;
-  const badgedPaths = [
-    ...(timesheetBadge ? ["/timesheet"] : []),
-    ...(backofficeBadge ? ["/backoffice-forms"] : []),
-  ];
+  // Red dots on nav entries (Timesheet comments, Back office forms, Campaigns).
+  const badgedPaths = useNavBadges();
   const items = allItems.filter((item) => {
     if (item.to === "/tickets" && (inView || (navSettings && !navSettings.showOpenTickets))) return false;
     // Per-user feature flags (visibility only; the API enforces them too).

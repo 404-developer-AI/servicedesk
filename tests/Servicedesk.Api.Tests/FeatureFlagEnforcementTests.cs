@@ -62,6 +62,7 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
     // campaigns_enabled (v0.1.67 — Campaigns / bulk mail)
     [InlineData("GET", "/api/campaigns/")]
     [InlineData("GET", "/api/campaigns/tokens")]
+    [InlineData("GET", "/api/campaigns/attention")]
     [InlineData("GET", "/api/settings/campaigns")]
     [InlineData("POST", "/api/campaigns/")]
     [InlineData("GET", "/api/campaigns/00000000-0000-0000-0000-000000000001")]

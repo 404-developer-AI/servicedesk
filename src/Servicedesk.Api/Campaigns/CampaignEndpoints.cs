@@ -33,6 +33,17 @@ public static class CampaignEndpoints
             return Results.Ok(new { items });
         }).WithName("ListCampaigns");
 
+        // Tickets waiting for a decision (a customer answer or an expired
+        // timer), per campaign, within the caller's queues: the red nav dot
+        // and the per-campaign count on the list.
+        group.MapGet("/attention", async (HttpContext http, ICampaignAttentionReader attention,
+            IQueueAccessService queueAccess, TimeProvider clock, CancellationToken ct) =>
+        {
+            var scope = await queueAccess.GetScopeAsync(ActorContext.GetUserId(http), ActorContext.GetRole(http.User), ct);
+            var result = await attention.ReadAsync(scope, clock.GetUtcNow().UtcDateTime, ct);
+            return Results.Ok(new { total = result.Total, byCampaign = result.ByCampaign });
+        }).WithName("GetCampaignAttention");
+
         group.MapGet("/{id:guid}", GetDetail).WithName("GetCampaign");
         group.MapPost("/", Create).WithName("CreateCampaign");
         group.MapPatch("/{id:guid}", Update).WithName("UpdateCampaign");

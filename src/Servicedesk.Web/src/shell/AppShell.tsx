@@ -12,6 +12,7 @@ import { usePresenceConnection } from "@/hooks/usePresence";
 import { useNotificationSignalR } from "@/hooks/useNotificationSignalR";
 import { useTimesheetCommentsSignalR } from "@/hooks/useTimesheetCommentsSignalR";
 import { useBackofficeFormsSignalR } from "@/hooks/useBackofficeFormsSignalR";
+import { useCampaignsSignalR } from "@/hooks/useCampaignsSignalR";
 import { useGroupTagsSignalR } from "@/hooks/useGroupTagsSignalR";
 import { useIntegrationsSignalR } from "@/hooks/useIntegrationsSignalR";
 import { useTelavoxCallStream } from "@/hooks/useTelavoxCallStream";
@@ -61,6 +62,8 @@ export function AppShell() {
   const { user } = useAuth();
   // v0.1.54 — Back office forms work-list / red-dot refresh (flag holders only).
   useBackofficeFormsSignalR(!!user?.backofficeFormsEnabled);
+  // Campaigns pages + the red nav dot (flag holders only).
+  useCampaignsSignalR(!!user?.campaignsEnabled);
 
   // v0.1.24 — real-user performance monitoring for staff sessions. The
   // module asks the server whether (and how often) to report, so it is a
