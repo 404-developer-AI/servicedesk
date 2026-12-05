@@ -12,6 +12,14 @@ internal static class CalendarServices
         services.AddSingleton<ICalendarSyncRepository, CalendarSyncRepository>();
         services.AddSingleton<CalendarSyncSignal>();
         services.AddScoped<ICalendarSyncService, CalendarSyncService>();
+        // Calendar schedules: recurring weekly appointments, same sync engine.
+        services.AddSingleton<Schedules.IScheduleTemplateRepository, Schedules.ScheduleTemplateRepository>();
+        services.AddSingleton<Schedules.IScheduleWeekRepository, Schedules.ScheduleWeekRepository>();
+        services.AddSingleton<Schedules.IScheduleEventRepository, Schedules.ScheduleEventRepository>();
+        services.AddScoped<Schedules.IScheduleService, Schedules.ScheduleService>();
+        services.AddScoped<Schedules.IScheduleSyncService, Schedules.ScheduleSyncService>();
+        services.AddSingleton<Search.CalendarScheduleSearchSource>();
+        services.AddSingleton<Domain.Search.ISearchSource>(sp => new Search.ScopedSearchSource(sp.GetRequiredService<Search.CalendarScheduleSearchSource>()));
         services.AddHostedService<CalendarSyncWorker>();
         return services;
     }

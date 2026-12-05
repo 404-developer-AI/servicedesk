@@ -56,6 +56,10 @@ public static class SearchSourceKind
     // v0.1.67 - maintenance plans (planner); hit -> the planner with the
     // plan opened. campaigns_enabled holders only.
     public const string MaintenancePlans = "maintenance-plans";
+    // Calendar schedules: weekly appointment templates + planned weeks;
+    // hit -> /schedules with that template or week opened.
+    // calendar_schedules_enabled holders only.
+    public const string CalendarSchedules = "calendar-schedules";
 }
 
 /// Per-user feature flags that gate availability of certain search sources.
@@ -97,6 +101,9 @@ public static class SearchFeature
 
     /// v0.1.67 — gates the Campaigns source (campaigns_enabled).
     public const string Campaigns = "campaigns";
+
+    /// Gates the Calendar schedules source (calendar_schedules_enabled).
+    public const string CalendarSchedules = "calendarSchedules";
 }
 
 /// Sort order for the full-page search. Parsed from the `sort` query param

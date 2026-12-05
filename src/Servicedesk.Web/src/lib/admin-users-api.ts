@@ -44,6 +44,8 @@ export type UserAdminRow = {
   // v0.1.61 — per-user "Plan in calendars" opt-in + the Outlook calendar
   // that receives the user's planned appointments (null = default calendar).
   calendarPlanningEnabled: boolean;
+  // Calendar schedules (recurring weekly Outlook appointments).
+  calendarSchedulesEnabled: boolean;
   calendarId: string | null;
   calendarName: string | null;
   // v0.1.67 — per-user opt-in for Campaigns (bulk mail).
@@ -91,6 +93,7 @@ export type FeatureFlagsUpdate = Partial<{
   feedbackOwnOnly: boolean;
   orderManagementEnabled: boolean;
   calendarPlanningEnabled: boolean;
+  calendarSchedulesEnabled: boolean;
   campaignsEnabled: boolean;
   /// Empty string clears (default calendar).
   calendarId: string;

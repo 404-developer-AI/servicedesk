@@ -27,6 +27,8 @@ export const NAV_FLAG_GATES: Record<string, (user: AuthUser | null | undefined) 
   "/campaigns": (u) => !!u?.campaignsEnabled,
   // v0.1.67 (phase 3) — the Maintenance planner shares the Campaigns flag.
   "/maintenance": (u) => !!u?.campaignsEnabled,
+  // Calendar schedules (recurring weekly Outlook appointments).
+  "/schedules": (u) => !!u?.calendarSchedulesEnabled,
   // v0.1.25 — SLA switched off globally (Settings → SLA): no SLA log.
   "/sla-log": (u) => u?.slaEnabled !== false,
   // v0.0.76 — Contracts.

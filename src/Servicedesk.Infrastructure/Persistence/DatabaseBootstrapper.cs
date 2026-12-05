@@ -7486,6 +7486,130 @@ public sealed class DatabaseBootstrapper : IHostedService
         -- (ix_timesheet_entries_date_user) and joins tickets by primary key.
         -- ===================================================================
         ALTER TABLE users ADD COLUMN IF NOT EXISTS customer_hours_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+        -- ===================================================================
+        -- v0.1.74 — Calendar schedules: recurring weekly appointment
+        -- templates (e.g. the daily monitoring duty) planned into the agents'
+        -- Outlook calendars, not tied to a ticket.
+        -- * users.calendar_schedules_enabled: per-user flag (access boundary,
+        --   admins included). Templates and planned weeks are shared by every
+        --   flag holder.
+        -- * calendar_schedule_templates (+ _slots): the reusable set. Slot
+        --   times are local wall-clock minutes (server zone, App.TimeZone),
+        --   converted to UTC per day when a week is planned (DST-safe).
+        -- * calendar_schedule_weeks (+ _appointments): one planned week per
+        --   template per Monday. Appointments are a snapshot — editing a
+        --   template never changes a planned week.
+        -- * calendar_schedule_events: the Outlook sync rows, same columns and
+        --   status machine as ticket_form_calendar_events (one shared
+        --   CalendarEventStore + retry loop). They outlive their appointment
+        --   (SET NULL) so a removed appointment is still cancelled in Outlook.
+        -- ===================================================================
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS calendar_schedules_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+        CREATE TABLE IF NOT EXISTS calendar_schedule_templates (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                TEXT        NOT NULL,
+            description         TEXT        NOT NULL DEFAULT '',
+            weekdays            INT         NOT NULL DEFAULT 31,
+            is_archived         BOOLEAN     NOT NULL DEFAULT FALSE,
+            version             INT         NOT NULL DEFAULT 1,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            updated_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            search_text         TEXT        GENERATED ALWAYS AS (lower(name || ' ' || description)) STORED,
+            -- bit 0 = Monday … bit 6 = Sunday; at least one day.
+            CONSTRAINT chk_calendar_schedule_templates_weekdays CHECK (weekdays BETWEEN 1 AND 127)
+        );
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_templates_search
+            ON calendar_schedule_templates USING GIN (search_text gin_trgm_ops);
+
+        CREATE TABLE IF NOT EXISTS calendar_schedule_template_slots (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            template_id         UUID        NOT NULL REFERENCES calendar_schedule_templates(id) ON DELETE CASCADE,
+            sort                INT         NOT NULL DEFAULT 0,
+            title               TEXT        NOT NULL,
+            start_minute        INT         NOT NULL,
+            end_minute          INT         NOT NULL,
+            body_html           TEXT        NOT NULL DEFAULT '',
+            default_user_id     UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            CONSTRAINT chk_calendar_schedule_template_slots_times
+                CHECK (start_minute >= 0 AND end_minute <= 1440 AND end_minute > start_minute)
+        );
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_template_slots_template
+            ON calendar_schedule_template_slots (template_id, sort);
+
+        CREATE TABLE IF NOT EXISTS calendar_schedule_weeks (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            template_id         UUID        NULL REFERENCES calendar_schedule_templates(id) ON DELETE SET NULL,
+            week_start          DATE        NOT NULL,
+            name                TEXT        NOT NULL,
+            version             INT         NOT NULL DEFAULT 1,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            updated_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            search_text         TEXT        GENERATED ALWAYS AS (lower(name)) STORED,
+            CONSTRAINT chk_calendar_schedule_weeks_monday CHECK (EXTRACT(ISODOW FROM week_start) = 1)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_calendar_schedule_weeks_template_week
+            ON calendar_schedule_weeks (template_id, week_start) WHERE template_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_weeks_week
+            ON calendar_schedule_weeks (week_start DESC);
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_weeks_search
+            ON calendar_schedule_weeks USING GIN (search_text gin_trgm_ops);
+
+        CREATE TABLE IF NOT EXISTS calendar_schedule_appointments (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            week_id             UUID        NOT NULL REFERENCES calendar_schedule_weeks(id) ON DELETE CASCADE,
+            day                 DATE        NOT NULL,
+            sort                INT         NOT NULL DEFAULT 0,
+            title               TEXT        NOT NULL,
+            start_utc           TIMESTAMPTZ NOT NULL,
+            end_utc             TIMESTAMPTZ NOT NULL,
+            body_html           TEXT        NOT NULL DEFAULT '',
+            user_id             UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            -- Bumped on every content change; the sync row's synced_version
+            -- says which content Outlook has.
+            version             INT         NOT NULL DEFAULT 1,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_calendar_schedule_appointments_times CHECK (end_utc > start_utc)
+        );
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_appointments_week
+            ON calendar_schedule_appointments (week_id, day, sort);
+
+        CREATE TABLE IF NOT EXISTS calendar_schedule_events (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            appointment_id      UUID        NULL REFERENCES calendar_schedule_appointments(id) ON DELETE SET NULL,
+            week_id             UUID        NULL REFERENCES calendar_schedule_weeks(id) ON DELETE SET NULL,
+            user_id             UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            is_teams            BOOLEAN     NOT NULL DEFAULT FALSE,
+            status              TEXT        NOT NULL DEFAULT 'Pending',
+            recreate            BOOLEAN     NOT NULL DEFAULT FALSE,
+            graph_event_id      TEXT        NULL,
+            ical_uid            TEXT        NULL,
+            web_link            TEXT        NULL,
+            join_url            TEXT        NULL,
+            synced_version      INT         NOT NULL DEFAULT 0,
+            synced_attachments  TEXT        NOT NULL DEFAULT '',
+            attempts            INT         NOT NULL DEFAULT 0,
+            next_attempt_utc    TIMESTAMPTZ NULL,
+            last_error          TEXT        NOT NULL DEFAULT '',
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_calendar_schedule_events_status
+                CHECK (status IN ('Pending','Synced','Failed','CancelPending','Cancelled'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_events_due
+            ON calendar_schedule_events (next_attempt_utc NULLS FIRST, updated_utc)
+            WHERE status IN ('Pending','Failed','CancelPending');
+        CREATE INDEX IF NOT EXISTS ix_calendar_schedule_events_week
+            ON calendar_schedule_events (week_id);
+        -- One live event per appointment and user.
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_calendar_schedule_events_appointment_user
+            ON calendar_schedule_events (appointment_id, user_id) WHERE appointment_id IS NOT NULL;
         """;
 
     private readonly NpgsqlDataSource _dataSource;

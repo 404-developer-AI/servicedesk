@@ -48,6 +48,9 @@ public sealed record UserFeatureFlags(
     /// v0.1.61 — "Plan in calendars".
     public bool CalendarPlanningEnabled { get; init; }
 
+    /// Calendar schedules (recurring weekly appointment templates).
+    public bool CalendarSchedulesEnabled { get; init; }
+
     /// v0.1.67 — Campaigns (bulk mail through the campaign outbox).
     public bool CampaignsEnabled { get; init; }
 

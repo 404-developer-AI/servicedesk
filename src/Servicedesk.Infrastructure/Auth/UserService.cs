@@ -120,6 +120,12 @@ public interface IUserService
     /// Outlook appointments. The access boundary for calendar planning.
     Task<bool> GetCalendarPlanningEnabledAsync(Guid userId, CancellationToken ct = default);
 
+    /// Per-user "Calendar schedules": recurring weekly appointment templates
+    /// planned into Outlook. The access boundary for the whole feature,
+    /// admins included; fail-closed default for fakes.
+    Task<bool> GetCalendarSchedulesEnabledAsync(Guid userId, CancellationToken ct = default)
+        => Task.FromResult(false);
+
     /// v0.1.59 — per-user opt-in for Order Management (TD SYNNEX orders:
     /// dashboard, ticket links, order chip). The access boundary for the
     /// whole feature, admins included. Fail-closed default for fakes.
@@ -203,6 +209,7 @@ public interface IUserService
         {
             OrderManagementEnabled = await GetOrderManagementEnabledAsync(userId, ct),
             CalendarPlanningEnabled = await GetCalendarPlanningEnabledAsync(userId, ct),
+            CalendarSchedulesEnabled = await GetCalendarSchedulesEnabledAsync(userId, ct),
             CampaignsEnabled = await GetCampaignsEnabledAsync(userId, ct),
             CustomerHoursEnabled = await GetCustomerHoursEnabledAsync(userId, ct),
         };
@@ -569,51 +576,6 @@ public sealed partial class UserService : IUserService
     public async Task<bool> GetTimesheetBackofficeEnabledAsync(Guid userId, CancellationToken ct = default)
     {
         const string sql = "SELECT timesheet_backoffice_enabled FROM users WHERE id = @id";
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
-        var value = await connection.QuerySingleOrDefaultAsync<bool?>(
-            new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));
-        return value ?? false;
-    }
-
-    public async Task<bool> GetCalendarPlanningEnabledAsync(Guid userId, CancellationToken ct = default)
-    {
-        const string sql = "SELECT calendar_planning_enabled FROM users WHERE id = @id AND is_active = TRUE";
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
-        var value = await connection.QuerySingleOrDefaultAsync<bool?>(
-            new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));
-        return value ?? false;
-    }
-
-    public async Task<bool> GetBackofficeFormsEnabledAsync(Guid userId, CancellationToken ct = default)
-    {
-        const string sql = "SELECT backoffice_forms_enabled FROM users WHERE id = @id";
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
-        var value = await connection.QuerySingleOrDefaultAsync<bool?>(
-            new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));
-        return value ?? false;
-    }
-
-    public async Task<bool> GetOrderManagementEnabledAsync(Guid userId, CancellationToken ct = default)
-    {
-        const string sql = "SELECT order_management_enabled FROM users WHERE id = @id";
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
-        var value = await connection.QuerySingleOrDefaultAsync<bool?>(
-            new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));
-        return value ?? false;
-    }
-
-    public async Task<bool> GetCampaignsEnabledAsync(Guid userId, CancellationToken ct = default)
-    {
-        const string sql = "SELECT campaigns_enabled FROM users WHERE id = @id AND is_active = TRUE";
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
-        var value = await connection.QuerySingleOrDefaultAsync<bool?>(
-            new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));
-        return value ?? false;
-    }
-
-    public async Task<bool> GetCustomerHoursEnabledAsync(Guid userId, CancellationToken ct = default)
-    {
-        const string sql = "SELECT customer_hours_enabled FROM users WHERE id = @id AND is_active = TRUE";
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
         var value = await connection.QuerySingleOrDefaultAsync<bool?>(
             new CommandDefinition(sql, new { id = userId }, cancellationToken: ct));

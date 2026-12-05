@@ -30,6 +30,7 @@ public sealed partial class UserService
                    COALESCE(feedback_own_only, FALSE)            AS FeedbackOwnOnly,
                    COALESCE(order_management_enabled, FALSE)     AS OrderManagementEnabled,
                    COALESCE(calendar_planning_enabled, FALSE)    AS CalendarPlanningEnabled,
+                   COALESCE(calendar_schedules_enabled, FALSE)   AS CalendarSchedulesEnabled,
                    COALESCE(campaigns_enabled, FALSE)            AS CampaignsEnabled,
                    COALESCE(customer_hours_enabled, FALSE)       AS CustomerHoursEnabled
             FROM users WHERE id = @id
@@ -62,6 +63,7 @@ public sealed partial class UserService
         {
             OrderManagementEnabled = r.OrderManagementEnabled,
             CalendarPlanningEnabled = r.CalendarPlanningEnabled,
+            CalendarSchedulesEnabled = r.CalendarSchedulesEnabled,
             CampaignsEnabled = r.CampaignsEnabled,
             CustomerHoursEnabled = r.CustomerHoursEnabled,
         };
@@ -89,6 +91,7 @@ public sealed partial class UserService
         public bool FeedbackOwnOnly { get; set; }
         public bool OrderManagementEnabled { get; set; }
         public bool CalendarPlanningEnabled { get; set; }
+        public bool CalendarSchedulesEnabled { get; set; }
         public bool CampaignsEnabled { get; set; }
         public bool CustomerHoursEnabled { get; set; }
     }
@@ -123,6 +126,7 @@ public sealed partial class UserService
                    COALESCE(feedback_own_only, FALSE)        AS FeedbackOwnOnly,
                    COALESCE(backoffice_forms_enabled, FALSE) AS BackofficeForms,
                    COALESCE(order_management_enabled, FALSE) AS OrderManagement,
+                   COALESCE(calendar_schedules_enabled, FALSE) AS CalendarSchedules,
                    COALESCE(campaigns_enabled, FALSE)        AS Campaigns
             FROM users WHERE id = @id
             """;
@@ -139,6 +143,7 @@ public sealed partial class UserService
         if (row.BackofficeForms) set.Add(Domain.Search.SearchFeature.BackofficeForms);
         if (row.OrderManagement) set.Add(Domain.Search.SearchFeature.OrderManagement);
         if (row.Campaigns) set.Add(Domain.Search.SearchFeature.Campaigns);
+        if (row.CalendarSchedules) set.Add(Domain.Search.SearchFeature.CalendarSchedules);
         // Full feedback access wins over own-only; only one feedback feature is
         // ever added so the search source can pick its scope unambiguously.
         if (row.Feedback) set.Add(Domain.Search.SearchFeature.Feedback);
@@ -157,5 +162,6 @@ public sealed partial class UserService
         public bool BackofficeForms { get; set; }
         public bool OrderManagement { get; set; }
         public bool Campaigns { get; set; }
+        public bool CalendarSchedules { get; set; }
     }
 }

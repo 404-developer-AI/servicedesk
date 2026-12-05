@@ -194,6 +194,9 @@ public static class SettingKeys
         public const string ReminderMinutes = "Calendar.ReminderMinutes";
         public const string Category = "Calendar.Category";
         public const string MaxAttempts = "Calendar.MaxAttempts";
+        /// Calendar schedules: caps on one template / one planned day.
+        public const string ScheduleMaxSlotsPerTemplate = "Calendar.ScheduleMaxSlotsPerTemplate";
+        public const string ScheduleMaxAppointmentsPerDay = "Calendar.ScheduleMaxAppointmentsPerDay";
     }
 
     /// v0.1.67 — Campaigns: one mail per ticket to many tickets at once,
@@ -2078,6 +2081,10 @@ public static class SettingDefaults
             "Outlook category put on planned appointments. Empty (default) = none, so each user keeps the colours they gave the technicians' calendars. A category gets its colour from each user's own Outlook category list."),
         new SettingDefault(SettingKeys.Calendar.MaxAttempts, "8", "int", "Calendar",
             "How often an appointment that could not be written to Outlook is retried automatically (with a growing pause, up to an hour) before it waits for a manual 'Retry'. 1 to 20."),
+        new SettingDefault(SettingKeys.Calendar.ScheduleMaxSlotsPerTemplate, "10", "int", "Calendar",
+            "Calendar schedules: the most appointments one template may hold per day (e.g. 3 for morning check, day duty part 1 and part 2). 1 to 30."),
+        new SettingDefault(SettingKeys.Calendar.ScheduleMaxAppointmentsPerDay, "15", "int", "Calendar",
+            "Calendar schedules: the most appointments one day of a planned week may hold, including the ones added on top of the template. 1 to 50."),
         new SettingDefault(SettingKeys.Forms.MaxAttachmentTotalMb, "25", "int", "Tickets",
             "Forms: the combined size (MB) of the files in the attachment fields of one form, 1 to 150. The same files go with the Outlook appointment, so keep this within your Exchange Online message size limit (25 MB by default for a tenant, up to 150 MB when raised). A form above the limit is refused with a clear message."),
         new SettingDefault(SettingKeys.Forms.BackofficeWaitingStateCategories, "Pending", "string", "Tickets",

@@ -102,6 +102,20 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
     [InlineData("GET", "/api/insights/customer-hours/export.csv?kind=entries")]
     // calendar_planning_enabled (v0.1.61 — Outlook planning from forms)
     [InlineData("GET", "/api/calendar/availability?userIds=00000000-0000-0000-0000-000000000001&start=2026-11-23T08:00:00Z&end=2026-11-23T10:00:00Z")]
+    // calendar_schedules_enabled (v0.1.74 — recurring Outlook schedules)
+    [InlineData("GET", "/api/calendar-schedules/config")]
+    [InlineData("GET", "/api/calendar-schedules/templates")]
+    [InlineData("GET", "/api/calendar-schedules/templates/00000000-0000-0000-0000-000000000001")]
+    [InlineData("POST", "/api/calendar-schedules/templates")]
+    [InlineData("PUT", "/api/calendar-schedules/templates/00000000-0000-0000-0000-000000000001")]
+    [InlineData("POST", "/api/calendar-schedules/templates/00000000-0000-0000-0000-000000000001/archive")]
+    [InlineData("GET", "/api/calendar-schedules/weeks")]
+    [InlineData("GET", "/api/calendar-schedules/weeks/draft?templateId=00000000-0000-0000-0000-000000000001&weekStart=2026-12-07")]
+    [InlineData("GET", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001")]
+    [InlineData("POST", "/api/calendar-schedules/weeks")]
+    [InlineData("PUT", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001")]
+    [InlineData("DELETE", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001")]
+    [InlineData("POST", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001/retry")]
     // order_management_enabled (v0.1.59 — TD SYNNEX orders)
     [InlineData("GET", "/api/order-management/summary")]
     [InlineData("GET", "/api/order-management/orders")]
@@ -116,7 +130,11 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
         var factory = _hosts.Base;
         var (client, _) = await ClientAsync(factory, "Agent");
 
-        var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), url));
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        // Write routes bind a JSON body before the filter runs; an empty one
+        // would 400 in binding and hide whether the gate holds.
+        if (method is "POST" or "PUT" or "PATCH") request.Content = JsonContent.Create(new { });
+        var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -200,6 +218,56 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
         Assert.False(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.Campaigns, default));
         users.CampaignsEnabled[userId] = true;
         Assert.True(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.Campaigns, default));
+
+        Assert.False(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.CalendarSchedules, default));
+        users.CalendarSchedulesEnabled[userId] = true;
+        Assert.True(await FeatureFlagFilter.IsEnabledAsync(users, userId, UserFeature.CalendarSchedules, default));
+    }
+
+    [Fact]
+    public async Task Calendar_schedules_need_their_own_flag_also_for_admins()
+    {
+        var factory = _hosts.Base;
+        var (client, userId) = await ClientAsync(factory, "Admin");
+        factory.Users.CalendarPlanningEnabled[userId] = true; // form planning doesn't open schedules
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/calendar-schedules/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync(
+            "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Availability_opens_for_either_calendar_flag()
+    {
+        var factory = _hosts.Base;
+        var (client, userId) = await ClientAsync(factory, "Agent");
+        const string url = "/api/calendar/availability?userIds=00000000-0000-0000-0000-000000000001&start=2026-11-23T08:00:00Z&end=2026-11-23T10:00:00Z";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(url)).StatusCode);
+        factory.Users.CalendarSchedulesEnabled[userId] = true;
+        try
+        {
+            Assert.NotEqual(HttpStatusCode.Forbidden, (await client.GetAsync(url)).StatusCode);
+        }
+        catch (NpgsqlException)
+        {
+            // Reached the database: the gate let the request through.
+        }
+    }
+
+    [Fact]
+    public async Task Schedule_search_gives_zero_hits_without_the_flag()
+    {
+        // null! data source: an unavailable principal must never reach the DB.
+        var src = new CalendarScheduleSearchSource(null!);
+        var plainAgent = new SearchPrincipal(Guid.NewGuid(), "Agent", Array.Empty<Guid>());
+
+        Assert.False(src.IsAvailableFor(plainAgent));
+        Assert.False(src.IsAvailableFor(new SearchPrincipal(Guid.NewGuid(), "Admin", null))); // admins included
+        var result = await src.SearchAsync(new SearchRequest("monitoring", null, 10, 0), plainAgent, default);
+        Assert.Empty(result.Hits);
+        Assert.True(src.IsAvailableFor(new SearchPrincipal(Guid.NewGuid(), "Agent", Array.Empty<Guid>(),
+            new HashSet<string> { SearchFeature.CalendarSchedules })));
     }
 
     [Fact]

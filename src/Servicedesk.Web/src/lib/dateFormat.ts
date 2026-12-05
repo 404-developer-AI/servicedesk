@@ -173,3 +173,59 @@ export function shiftMonth(ym: { year: number; month: number }, delta: number): 
   const index = ym.year * 12 + (ym.month - 1) + delta;
   return { year: Math.floor(index / 12), month: (((index % 12) + 12) % 12) + 1 };
 }
+
+// ---- Calendar dates ("yyyy-MM-dd", server-local) ------------------------
+// Pure date arithmetic on date-only values — no clock and no zone involved.
+
+const WEEKDAYS_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function isoToDayNumber(iso: string): number | null {
+  if (!DATE_ONLY.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+function dayNumberToIso(n: number): string {
+  const dt = new Date(n * 86_400_000);
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+/** 0 = Monday … 6 = Sunday; null for a malformed date. */
+export function isoWeekdayIndex(iso: string): number | null {
+  const n = isoToDayNumber(iso);
+  // Day 0 (1970-01-01) was a Thursday.
+  return n === null ? null : (((n + 3) % 7) + 7) % 7;
+}
+
+/** The date `days` later (negative = earlier). */
+export function shiftIsoDate(iso: string, days: number): string {
+  const n = isoToDayNumber(iso);
+  return n === null ? iso : dayNumberToIso(n + days);
+}
+
+/** The Monday of the week holding `iso`. */
+export function isoWeekStart(iso: string): string {
+  return shiftIsoDate(iso, -(isoWeekdayIndex(iso) ?? 0));
+}
+
+/** "Mon 07 Dec". */
+export function formatWeekdayDay(iso: string, fallback = "—"): string {
+  const w = isoWeekdayIndex(iso);
+  const p = toParts(iso, null);
+  return w === null || !p ? fallback : `${WEEKDAYS_SHORT[w]} ${pad(p.d)} ${MONTHS_SHORT[p.m - 1]}`;
+}
+
+/** "Mon" … "Sun" for 0 … 6. */
+export function weekdayShortName(index: number): string {
+  return WEEKDAYS_SHORT[index] ?? "";
+}
+
+/** ISO week number (1–53) of the week holding `iso`. */
+export function isoWeekNumber(iso: string): number | null {
+  const n = isoToDayNumber(iso);
+  if (n === null) return null;
+  const thursday = n - (isoWeekdayIndex(iso) ?? 0) + 3;
+  const year = new Date(thursday * 86_400_000).getUTCFullYear();
+  const jan1 = Math.floor(Date.UTC(year, 0, 1) / 86_400_000);
+  return Math.floor((thursday - jan1) / 7) + 1;
+}

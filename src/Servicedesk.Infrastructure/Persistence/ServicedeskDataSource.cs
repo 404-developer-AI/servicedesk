@@ -9,6 +9,7 @@ public static class ServicedeskDataSource
 {
     public static NpgsqlDataSource Create(string connectionString)
     {
+        DapperDateOnlyHandler.EnsureRegistered();
         var builder = new NpgsqlDataSourceBuilder(connectionString);
 #pragma warning disable NPG9001 // experimental Npgsql type-resolver API
         builder.AddTypeInfoResolverFactory(new LegacyDateAndTimeResolverFactory());

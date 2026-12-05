@@ -29,7 +29,6 @@
 966 src/Servicedesk.Infrastructure/DependencyInjection.cs
 966 src/Servicedesk.Web/src/pages/settings/templates/FormTemplatesPanel.tsx
 954 src/Servicedesk.Web/src/pages/settings/TriggersSettingsPage.tsx
-921 src/Servicedesk.Api/Auth/AuthEndpoints.cs
 909 src/Servicedesk.Infrastructure/Integrations/Zammad/ZammadKbImportWorker.cs
 905 src/Servicedesk.Web/src/pages/settings/ClaudeIntegrationPage.tsx
 901 src/Servicedesk.Web/src/pages/settings/surveys/SurveyResultsPage.tsx
@@ -42,10 +41,11 @@
 865 src/Servicedesk.Web/src/pages/settings/AdsolutCoveragePage.tsx
 865 src/Servicedesk.Web/src/pages/timesheet/TimesheetTab1.tsx
 857 src/Servicedesk.Api/Performance/PerformanceEndpoints.cs
-846 src/Servicedesk.Infrastructure/Auth/Admin/UserAdminService.cs
 844 src/Servicedesk.Web/src/pages/contacts/ContactDetailPage.tsx
 838 src/Servicedesk.Infrastructure/Integrations/Adsolut/AdsolutOrderRepository.cs
 829 src/Servicedesk.Web/src/shell/Sidebar.tsx
+827 src/Servicedesk.Api/Auth/AuthEndpoints.cs
+808 src/Servicedesk.Infrastructure/Auth/Admin/UserAdminService.cs
 808 src/Servicedesk.Web/src/pages/settings/surveys/SurveyEditorPage.tsx
 807 src/Servicedesk.Web/src/pages/timesheet/TimesheetTabBackoffice.tsx
 805 src/Servicedesk.Infrastructure/Triggers/TriggerService.cs
@@ -69,7 +69,6 @@
 673 src/Servicedesk.Api/Insights/InsightsEndpoints.cs
 673 src/Servicedesk.Web/src/pages/settings/KnowledgeBaseSettingsPage.tsx
 670 src/Servicedesk.Web/src/pages/companies/CompanyDetailPage.tsx
-669 src/Servicedesk.Infrastructure/Auth/UserService.cs
 667 src/Servicedesk.Web/src/pages/assets/RemoteDesktopTab.tsx
 666 src/Servicedesk.Infrastructure/Integrations/Telavox/TelavoxPollingWorker.cs
 657 src/Servicedesk.Api/Taxonomy/TaxonomyEndpoints.cs
@@ -82,6 +81,7 @@
 633 src/Servicedesk.Infrastructure/Mail/Graph/GraphMailClient.cs
 633 src/Servicedesk.Web/src/pages/settings/tickets/QueuesTab.tsx
 632 src/Servicedesk.Web/src/pages/insights/TicketCountReport.tsx
+631 src/Servicedesk.Infrastructure/Auth/UserService.cs
 628 src/Servicedesk.Infrastructure/Integrations/TdSynnex/TdSynnexOrderRepository.cs
 626 src/Servicedesk.Infrastructure/Integrations/Claude/ClaudeAssistService.cs
 617 src/Servicedesk.Web/src/pages/settings/TemplatesSettingsPage.tsx

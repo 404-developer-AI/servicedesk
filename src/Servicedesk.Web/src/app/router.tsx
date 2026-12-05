@@ -647,6 +647,18 @@ const maintenanceRoute = createRoute({
   beforeLoad: campaignsGate,
   component: lazyRouteComponent(() => import("@/pages/maintenance/MaintenancePage"), "MaintenancePage"),
 });
+// Calendar schedules — recurring weekly Outlook appointments. Agent + Admin
+// plus the per-user `calendar_schedules_enabled` flag; every
+// /api/calendar-schedules endpoint re-checks it.
+const schedulesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/schedules",
+  beforeLoad: (args) => {
+    authGate(["Agent", "Admin"])(args);
+    if (!authedUser()?.calendarSchedulesEnabled) throw redirect({ to: "/" });
+  },
+  component: lazyRouteComponent(() => import("@/pages/schedules/SchedulesPage"), "SchedulesPage"),
+});
 const campaignDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/campaigns/$campaignId",
@@ -1292,6 +1304,7 @@ const routeTree = rootRoute.addChildren([
   campaignsRoute,
   campaignDetailRoute,
   maintenanceRoute,
+  schedulesRoute,
   publicCampaignAnswerRoute,
   contractsRoute,
   contractArticlesRoute,

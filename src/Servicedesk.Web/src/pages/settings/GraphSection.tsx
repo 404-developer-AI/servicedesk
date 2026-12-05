@@ -249,7 +249,9 @@ export function GraphSection() {
               <code className="rounded bg-glass px-1">Calendars.ReadWrite</code>{" "}
               application permission on this app, limited to the technicians'
               mailboxes with an Exchange application access policy. Who may plan
-              is set per user (Settings → Users → Plan in calendars).
+              is set per user (Settings → Users → Plan in calendars). Calendar
+              schedules (recurring weekly appointments) use the same connection
+              and have their own per-user flag.
             </p>
             <div className="space-y-3">
               {calendarSettings.data.map((entry) => (

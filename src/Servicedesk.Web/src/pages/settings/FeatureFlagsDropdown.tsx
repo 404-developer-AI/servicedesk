@@ -22,6 +22,7 @@ import {
   MessageSquareText,
   MessageSquareLock,
   CalendarPlus,
+  CalendarSync,
   Megaphone,
   Building2,
 } from "lucide-react";
@@ -82,6 +83,13 @@ const FLAG_GROUPS: Group[] = [
         icon: CalendarPlus,
         description:
           "May save forms that plan appointments in Outlook. Needs a Microsoft 365 sign-in.",
+      },
+      {
+        key: "calendarSchedulesEnabled",
+        label: "Calendar schedules",
+        icon: CalendarSync,
+        description:
+          "May create templates for recurring weekly appointments and plan them into the agents' Outlook calendars. Needs a Microsoft 365 sign-in.",
       },
     ],
   },
@@ -240,7 +248,7 @@ export function FeatureFlagsDropdown({
                   </label>
                 );
               })}
-              {group.title === "Calendar" && user.calendarPlanningEnabled && (
+              {group.title === "Calendar" && (user.calendarPlanningEnabled || user.calendarSchedulesEnabled) && (
                 <CalendarSelect
                   user={user}
                   disabled={disabled}

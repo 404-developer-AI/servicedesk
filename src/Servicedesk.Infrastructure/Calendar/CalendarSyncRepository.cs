@@ -13,7 +13,7 @@ public static class CalendarEventStatus
 }
 
 /// One appointment a form keeps in sync with Outlook.
-public sealed class CalendarEventRow
+public sealed class CalendarEventRow : ICalendarSyncRow
 {
     public Guid Id { get; set; }
     public Guid FormId { get; set; }
@@ -61,7 +61,7 @@ public sealed record CalendarUser(Guid Id, string Email, string Name, string? Ca
 /// The desired appointment for one user on one day of a form.
 public sealed record CalendarPlanEntry(Guid UserId, int Slot, bool IsTeams);
 
-public interface ICalendarSyncRepository
+public interface ICalendarSyncRepository : ICalendarRowStore
 {
     Task<CalendarFormContext?> GetFormContextAsync(Guid formId, CancellationToken ct);
     Task<IReadOnlyList<CalendarEventRow>> ListForFormAsync(Guid formId, CancellationToken ct);
@@ -72,11 +72,7 @@ public interface ICalendarSyncRepository
     Task ApplyPlanAsync(Guid formId, Guid ticketId, IReadOnlyList<CalendarPlanEntry> plan, CancellationToken ct);
     Task<IReadOnlyList<CalendarEventRow>> ListDueAsync(int maxAttempts, int limit, CancellationToken ct);
     Task MarkSyncedAsync(Guid rowId, CalendarEventResult result, int version, string attachmentsKey, CancellationToken ct);
-    Task MarkFailedAsync(Guid rowId, string error, DateTime? nextAttemptUtc, CancellationToken ct);
     Task MarkCancelledAsync(Guid rowId, CancellationToken ct);
-    /// The Outlook event is gone (deleted there): forget its id so the next
-    /// pass creates it again.
-    Task ForgetEventAsync(Guid rowId, CancellationToken ct);
     /// Manual retry: failed rows of a form back in the queue.
     Task<int> RetryFailedAsync(Guid formId, CancellationToken ct);
     /// A system note on the ticket timeline (internal) — e.g. "Teams
@@ -87,8 +83,13 @@ public interface ICalendarSyncRepository
 public sealed class CalendarSyncRepository : ICalendarSyncRepository
 {
     private readonly NpgsqlDataSource _ds;
+    private readonly CalendarEventStore _store;
 
-    public CalendarSyncRepository(NpgsqlDataSource ds) => _ds = ds;
+    public CalendarSyncRepository(NpgsqlDataSource ds)
+    {
+        _ds = ds;
+        _store = new CalendarEventStore(ds, CalendarEventStore.FormTable);
+    }
 
     private const string RowSelect = """
         SELECT e.id AS Id, e.form_id AS FormId, e.ticket_id AS TicketId, e.user_id AS UserId,
@@ -196,61 +197,20 @@ public sealed class CalendarSyncRepository : ICalendarSyncRepository
     public async Task<IReadOnlyList<CalendarEventRow>> ListDueAsync(int maxAttempts, int limit, CancellationToken ct)
     {
         await using var c = await _ds.OpenConnectionAsync(ct);
-        var rows = await c.QueryAsync<CalendarEventRow>(new CommandDefinition(RowSelect + """
-             WHERE e.status IN ('Pending','Failed','CancelPending')
-               AND (e.status <> 'Failed' OR e.attempts < @maxAttempts)
-               AND (e.next_attempt_utc IS NULL OR e.next_attempt_utc <= now())
-             ORDER BY e.next_attempt_utc NULLS FIRST, e.updated_utc
-             LIMIT @limit
-            """, new { maxAttempts, limit }, cancellationToken: ct));
+        var rows = await c.QueryAsync<CalendarEventRow>(new CommandDefinition(
+            RowSelect + CalendarEventStore.DueWhere, new { maxAttempts, limit }, cancellationToken: ct));
         return rows.ToList();
     }
 
-    public async Task MarkSyncedAsync(Guid rowId, CalendarEventResult result, int version, string attachmentsKey, CancellationToken ct)
-    {
-        await using var c = await _ds.OpenConnectionAsync(ct);
-        await c.ExecuteAsync(new CommandDefinition("""
-            UPDATE ticket_form_calendar_events
-               SET status = 'Synced', recreate = FALSE, graph_event_id = @eventId,
-                   ical_uid = COALESCE(@ical, ical_uid), web_link = COALESCE(@link, web_link), join_url = COALESCE(@join, join_url),
-                   synced_version = @version, synced_attachments = @attachmentsKey,
-                   attempts = 0, next_attempt_utc = NULL, last_error = '', updated_utc = now()
-             WHERE id = @rowId
-            """, new { rowId, eventId = result.Id, ical = result.ICalUId, link = result.WebLink, join = result.JoinUrl, version, attachmentsKey },
-            cancellationToken: ct));
-    }
+    public Task MarkSyncedAsync(Guid rowId, CalendarEventResult result, int version, string attachmentsKey, CancellationToken ct)
+        => _store.MarkSyncedAsync(rowId, result, version, attachmentsKey, ct);
 
-    public async Task MarkFailedAsync(Guid rowId, string error, DateTime? nextAttemptUtc, CancellationToken ct)
-    {
-        await using var c = await _ds.OpenConnectionAsync(ct);
-        await c.ExecuteAsync(new CommandDefinition("""
-            UPDATE ticket_form_calendar_events
-               SET status = CASE WHEN status = 'CancelPending' THEN 'CancelPending' ELSE 'Failed' END,
-                   attempts = attempts + 1, next_attempt_utc = @next, last_error = @error, updated_utc = now()
-             WHERE id = @rowId
-            """, new { rowId, error = error.Length > 1000 ? error[..1000] : error, next = nextAttemptUtc }, cancellationToken: ct));
-    }
+    public Task MarkFailedAsync(Guid rowId, string error, DateTime? nextAttemptUtc, CancellationToken ct)
+        => _store.MarkFailedAsync(rowId, error, nextAttemptUtc, ct);
 
-    public async Task MarkCancelledAsync(Guid rowId, CancellationToken ct)
-    {
-        await using var c = await _ds.OpenConnectionAsync(ct);
-        await c.ExecuteAsync(new CommandDefinition("""
-            UPDATE ticket_form_calendar_events
-               SET status = 'Cancelled', recreate = FALSE, graph_event_id = NULL, join_url = NULL,
-                   attempts = 0, next_attempt_utc = NULL, last_error = '', updated_utc = now()
-             WHERE id = @rowId
-            """, new { rowId }, cancellationToken: ct));
-    }
+    public Task MarkCancelledAsync(Guid rowId, CancellationToken ct) => _store.MarkCancelledAsync(rowId, ct);
 
-    public async Task ForgetEventAsync(Guid rowId, CancellationToken ct)
-    {
-        await using var c = await _ds.OpenConnectionAsync(ct);
-        await c.ExecuteAsync(new CommandDefinition("""
-            UPDATE ticket_form_calendar_events
-               SET graph_event_id = NULL, recreate = FALSE, synced_attachments = '', updated_utc = now()
-             WHERE id = @rowId
-            """, new { rowId }, cancellationToken: ct));
-    }
+    public Task ForgetEventAsync(Guid rowId, CancellationToken ct) => _store.ForgetEventAsync(rowId, ct);
 
     public async Task<int> RetryFailedAsync(Guid formId, CancellationToken ct)
     {

@@ -81,6 +81,8 @@ public static class SettingValueValidator
             SettingKeys.Campaigns.MaxRecipients => IntRange(value, 1, 2000),
             SettingKeys.Campaigns.SendRatePerMinute => IntRange(value, 1, 60),
             SettingKeys.Campaigns.MaxAttempts => IntRange(value, 1, 10),
+            SettingKeys.Calendar.ScheduleMaxSlotsPerTemplate => IntRange(value, 1, 30),
+            SettingKeys.Calendar.ScheduleMaxAppointmentsPerDay => IntRange(value, 1, 50),
             SettingKeys.Campaigns.ProposedDateFormat or SettingKeys.Campaigns.ProposedTimeFormat => DateFormat(value),
             SettingKeys.Campaigns.ProposedDateCulture => Culture(value),
             SettingKeys.Campaigns.ApprovalLinkMaxDays or SettingKeys.Campaigns.MaxScheduleDays => IntRange(value, 1, 365),

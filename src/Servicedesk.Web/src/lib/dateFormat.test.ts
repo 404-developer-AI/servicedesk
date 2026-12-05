@@ -10,6 +10,11 @@ import {
   serverWallClockParts,
   serverWallClockToUtcMs,
   shiftMonth,
+  formatWeekdayDay,
+  isoWeekNumber,
+  isoWeekStart,
+  isoWeekdayIndex,
+  shiftIsoDate,
 } from "@/lib/dateFormat";
 
 const BRU = "Europe/Brussels";
@@ -110,5 +115,25 @@ describe("shiftMonth", () => {
     expect(shiftMonth({ year: 2027, month: 1 }, -2)).toEqual({ year: 2026, month: 11 });
     expect(shiftMonth({ year: 2026, month: 11 }, 14)).toEqual({ year: 2028, month: 1 });
     expect(shiftMonth({ year: 2026, month: 3 }, -27)).toEqual({ year: 2023, month: 12 });
+  });
+});
+
+describe("calendar dates", () => {
+  it("knows the weekday and the Monday of a date", () => {
+    expect(isoWeekdayIndex("2026-12-07")).toBe(0); // Monday
+    expect(isoWeekdayIndex("2026-12-13")).toBe(6); // Sunday
+    expect(isoWeekStart("2026-12-10")).toBe("2026-12-07");
+    expect(isoWeekStart("2026-12-07")).toBe("2026-12-07");
+  });
+
+  it("shifts across months and years", () => {
+    expect(shiftIsoDate("2026-12-28", 7)).toBe("2027-01-04");
+    expect(shiftIsoDate("2027-03-01", -1)).toBe("2027-02-28");
+  });
+
+  it("formats a day label and the ISO week", () => {
+    expect(formatWeekdayDay("2026-12-07")).toBe("Mon 07 Dec");
+    expect(isoWeekNumber("2026-12-07")).toBe(50);
+    expect(isoWeekNumber("2027-01-01")).toBe(53);
   });
 });

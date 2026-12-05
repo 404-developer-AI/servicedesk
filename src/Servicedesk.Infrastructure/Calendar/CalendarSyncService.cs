@@ -99,12 +99,16 @@ public sealed class CalendarSyncService : ICalendarSyncService
         _logger = logger;
     }
 
+    /// Writing to Outlook on someone's behalf needs a Microsoft 365 sign-in
+    /// (amr ext) — the rule forms and calendar schedules share.
+    public static bool IsMicrosoftSignIn(string? amr) => string.Equals(amr, AmrMicrosoft, StringComparison.Ordinal);
+
     public async Task<string?> CheckPlannerAsync(Guid userId, string? amr, CancellationToken ct)
     {
         if (!await EnabledAsync(ct)) return null; // feature off: the form saves, nothing is planned
         if (!await _users.GetCalendarPlanningEnabledAsync(userId, ct))
             return "This form plans appointments in Outlook, and you don't have 'Plan in calendars'. Ask an admin to turn it on for you.";
-        if (!string.Equals(amr, AmrMicrosoft, StringComparison.Ordinal))
+        if (!IsMicrosoftSignIn(amr))
             return "Planning in Outlook needs a Microsoft 365 sign-in. Sign out and sign in with Microsoft to save this form.";
         return null;
     }
@@ -219,45 +223,17 @@ public sealed class CalendarSyncService : ICalendarSyncService
 
     public async Task<int> ProcessDueAsync(CancellationToken ct)
     {
-        if (!await EnabledAsync(ct)) return 0;
-        var maxAttempts = Math.Clamp(await IntAsync(SettingKeys.Calendar.MaxAttempts, 8, ct), 1, 20);
-        var due = await _repo.ListDueAsync(maxAttempts, 20, ct);
-        foreach (var row in due)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                await ProcessRowAsync(row, ct);
-            }
-            catch (CalendarSyncException ex)
-            {
-                if (ex.Gone && row.GraphEventId is not null && row.Status != CalendarEventStatus.CancelPending)
-                {
-                    // Deleted in Outlook: forget it; the next pass creates it again.
-                    await _repo.ForgetEventAsync(row.Id, ct);
-                    await _repo.MarkFailedAsync(row.Id, ex.Message, DateTime.UtcNow, ct);
-                    continue;
-                }
-                await FailAsync(row, ex.Message, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Calendar sync failed for row {RowId}.", row.Id);
-                await FailAsync(row, "Unexpected error while writing to Outlook.", ct);
-            }
-        }
+        var options = await CalendarSyncOptions.LoadAsync(_settings, ct);
+        if (!options.Enabled) return 0;
+        var due = await _repo.ListDueAsync(options.MaxAttempts, CalendarSyncLoop.BatchSize, ct);
+        await CalendarSyncLoop.RunAsync(due, _repo,
+            (row, c) => ProcessRowAsync(row, options, c),
+            (row, c) => _tickets.NotifyUpdatedAsync(row.TicketId, c),
+            _logger, ct);
         return due.Count;
     }
 
-    private async Task FailAsync(CalendarEventRow row, string error, CancellationToken ct)
-    {
-        // 1, 2, 4 … minutes, capped at an hour.
-        var wait = TimeSpan.FromMinutes(Math.Min(60, Math.Pow(2, Math.Min(row.Attempts, 6))));
-        await _repo.MarkFailedAsync(row.Id, error, DateTime.UtcNow + wait, ct);
-        try { await _tickets.NotifyUpdatedAsync(row.TicketId, ct); } catch { /* cosmetic */ }
-    }
-
-    private async Task ProcessRowAsync(CalendarEventRow row, CancellationToken ct)
+    private async Task ProcessRowAsync(CalendarEventRow row, CalendarSyncOptions options, CancellationToken ct)
     {
         if (row.Status == CalendarEventStatus.CancelPending)
         {
@@ -298,7 +274,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
             row.GraphEventId = null;
         }
 
-        var spec = await BuildSpecAsync(row, appt, day, ctx!, def!, ct);
+        var spec = await BuildSpecAsync(row, appt, day, ctx!, def!, options, ct);
         var result = row.GraphEventId is null
             ? await _graph.CreateEventAsync(row.UserEmail, row.CalendarId, spec, ct)
             : await _graph.UpdateEventAsync(row.UserEmail, row.GraphEventId, spec, ct);
@@ -331,7 +307,8 @@ public sealed class CalendarSyncService : ICalendarSyncService
     }
 
     private async Task<CalendarEventSpec> BuildSpecAsync(
-        CalendarEventRow row, CalendarAppointment appt, CalendarDay day, CalendarFormContext ctx, FormDefinition def, CancellationToken ct)
+        CalendarEventRow row, CalendarAppointment appt, CalendarDay day, CalendarFormContext ctx, FormDefinition def,
+        CalendarSyncOptions options, CancellationToken ct)
     {
         var tz = await HealthTimeFormat.ResolveDisplayZoneAsync(_settings, ct);
         var baseUrl = (await StringAsync(SettingKeys.App.PublicBaseUrl, string.Empty, ct)).TrimEnd('/');
@@ -374,9 +351,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
         return new CalendarEventSpec(
             appt.Title, body, day.StartUtc, day.EndUtc, appt.Address, appt.IsTeams,
             attendees.DistinctBy(a => a.Email.ToLowerInvariant()).ToList(),
-            await StringAsync(SettingKeys.Calendar.ShowAs, "busy", ct),
-            Math.Clamp(await IntAsync(SettingKeys.Calendar.ReminderMinutes, 15, ct), 0, 10080),
-            await StringAsync(SettingKeys.Calendar.Category, string.Empty, ct),
+            options.ShowAs, options.ReminderMinutes, options.Category,
             row.Id.ToString("N"));
     }
 
@@ -430,15 +405,7 @@ public sealed class CalendarSyncService : ICalendarSyncService
             UserAgent: null,
             Payload: new { formId = row.FormId, calendarRow = row.Id, mailbox = row.UserEmail, extra }), ct);
 
-    private async Task<bool> EnabledAsync(CancellationToken ct)
-    {
-        return await _settings.GetOrAsync<bool>(SettingKeys.Calendar.Enabled, false, ct);
-    }
-
-    private async Task<int> IntAsync(string key, int fallback, CancellationToken ct)
-    {
-        return await _settings.GetOrAsync<int>(key, fallback, ct);
-    }
+    private Task<bool> EnabledAsync(CancellationToken ct) => CalendarSyncOptions.EnabledAsync(_settings, ct);
 
     private async Task<string> StringAsync(string key, string fallback, CancellationToken ct)
     {

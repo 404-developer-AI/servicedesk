@@ -34,6 +34,7 @@ export type SearchKind =
   | "tdsynnex-orders"
   | "campaigns"
   | "maintenance-plans"
+  | "calendar-schedules"
   | (string & {});
 
 export const KIND_LABELS: Record<string, string> = {
@@ -66,6 +67,7 @@ export const KIND_LABELS: Record<string, string> = {
   "tdsynnex-orders": "TD SYNNEX orders",
   campaigns: "Campaigns",
   "maintenance-plans": "Maintenance plans",
+  "calendar-schedules": "Schedules",
 };
 
 export const KIND_ORDER: string[] = [
@@ -98,6 +100,7 @@ export const KIND_ORDER: string[] = [
   "tdsynnex-orders",
   "campaigns",
   "maintenance-plans",
+  "calendar-schedules",
 ];
 
 export function labelForKind(kind: string): string {
@@ -186,6 +189,9 @@ export function hitHref(hit: SearchHit): string {
       return `/campaigns/${hit.entityId}`;
     case "maintenance-plans":
       return `/maintenance?plan=${hit.entityId}`;
+    case "calendar-schedules":
+      // A template opens its editor, a planned week opens the week.
+      return hit.meta?.type === "week" ? `/schedules?week=${hit.entityId}` : `/schedules?template=${hit.entityId}`;
     default:
       return "#";
   }

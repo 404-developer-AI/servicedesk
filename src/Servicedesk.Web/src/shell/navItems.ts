@@ -16,6 +16,7 @@ import {
   PackageSearch,
   Megaphone,
   Wrench,
+  CalendarSync,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/lib/roles";
@@ -180,6 +181,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     roles: ["Agent", "Admin"],
     comingIn: "",
     description: "Recurring maintenance per customer device — a new ticket and a campaign mail ahead of every due date.",
+    section: "main",
+  },
+  // Calendar schedules — recurring weekly appointments (e.g. the monitoring
+  // duty) planned into the agents' Outlook calendars. Per-user flag
+  // `calendar_schedules_enabled` (navFlagGates.ts, route gate, server-side).
+  {
+    label: "Schedules",
+    to: "/schedules",
+    icon: CalendarSync,
+    roles: ["Agent", "Admin"],
+    comingIn: "",
+    description: "Recurring weekly appointments — pick a template, assign the agents and plan the whole week in Outlook.",
     section: "main",
   },
   // v0.1.13 — Insights (reporting dashboard). Role gate is Agent+Admin; the

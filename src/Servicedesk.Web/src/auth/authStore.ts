@@ -46,6 +46,9 @@ export type AuthUser = {
   /// v0.1.61 — per-user "Plan in calendars" opt-in (forms that create
   /// Outlook appointments). The API enforces it; this only drives the UI.
   calendarPlanningEnabled: boolean;
+  /// Per-user Calendar schedules (recurring weekly appointments in Outlook).
+  /// The API enforces it; this only drives the UI.
+  calendarSchedulesEnabled: boolean;
   /// v0.1.67 — per-user opt-in for Campaigns (bulk mail). The API enforces
   /// it; this only drives the UI.
   campaignsEnabled: boolean;

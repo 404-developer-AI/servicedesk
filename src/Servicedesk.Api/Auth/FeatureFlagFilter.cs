@@ -19,6 +19,8 @@ public enum UserFeature
     Campaigns,
     /// v0.1.70 — Insights → Customer hours (everyone's ticket time per company).
     CustomerHours,
+    /// Calendar schedules (recurring weekly appointment templates in Outlook).
+    CalendarSchedules,
 }
 
 /// A per-user feature flag is an access boundary, not UI visibility: the
@@ -49,6 +51,26 @@ public static class FeatureFlagFilter
         return builder;
     }
 
+    /// Like <see cref="RequireFeature"/>, for an endpoint two features share
+    /// (e.g. calendar availability): 403 unless at least one flag is on.
+    public static TBuilder RequireAnyFeature<TBuilder>(this TBuilder builder, params UserFeature[] features)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (ActorContext.TryGetUserId(http) is not { } userId)
+                return Results.Unauthorized();
+
+            var users = http.RequestServices.GetRequiredService<IUserService>();
+            foreach (var feature in features)
+                if (await IsEnabledAsync(users, userId, feature, http.RequestAborted))
+                    return await next(context);
+            return Results.Forbid();
+        });
+        return builder;
+    }
+
     public static async Task<bool> IsEnabledAsync(
         IUserService users, Guid userId, UserFeature feature, CancellationToken ct) => feature switch
     {
@@ -62,6 +84,7 @@ public static class FeatureFlagFilter
         UserFeature.CalendarPlanning => await users.GetCalendarPlanningEnabledAsync(userId, ct),
         UserFeature.Campaigns => await users.GetCampaignsEnabledAsync(userId, ct),
         UserFeature.CustomerHours => await users.GetCustomerHoursEnabledAsync(userId, ct),
+        UserFeature.CalendarSchedules => await users.GetCalendarSchedulesEnabledAsync(userId, ct),
         _ => false,
     };
 }
