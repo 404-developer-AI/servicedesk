@@ -96,6 +96,8 @@ The installer asks for the domain, an admin email and a few database details, th
 
 The host firewall and SSH configuration are left untouched — open `80` and `443` (and `22` for yourself) on whatever firewall you use.
 
+TLS certificates renew automatically. Other Docker apps can run on the same host and be served by the same Nginx, each with its own certificate — see [other apps on the same host](docs/deployment-runbook.md#6-other-apps-on-the-same-host).
+
 More detail: [deployment runbook](docs/deployment-runbook.md) · [Microsoft Graph setup](docs/microsoft-graph-setup.md)
 
 ## Update

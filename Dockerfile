@@ -62,6 +62,10 @@ COPY --from=node-build /web/dist/ /app/publish/wwwroot/
 # -----------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 
+# Ownership label: deploy/update.sh prunes only images carrying it, so other
+# apps' images on the same host (e.g. one kept for a rollback) are left alone.
+LABEL be.steaan.app="servicedesk"
+
 # Non-root runtime user. uid 10001 avoids colliding with host uids < 1000.
 # icu-libs is required because Servicedesk.Api.csproj sets
 # InvariantGlobalization=false (we rely on culture-aware sorting + date

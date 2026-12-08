@@ -38,8 +38,10 @@ log_format sd_timing '$remote_addr - $remote_user [$time_local] "$request_method
 # Port 80 — ACME http-01 challenge + redirect to https.
 # ---------------------------------------------------------------------------
 server {
-    listen 80;
-    listen [::]:80;
+    # default_server: also answers the ACME challenge and the https redirect
+    # for the host names of extra sites (see the include at the bottom).
+    listen 80 default_server;
+    listen [::]:80 default_server;
     server_name ${DOMAIN};
     access_log /var/log/nginx/access.log sd_timing;
 
@@ -48,6 +50,8 @@ server {
     }
 
     location / {
+        # $host, not ${DOMAIN}: extra sites' host names redirect to their own
+        # https server block.
         return 301 https://$host$request_uri;
     }
 }
@@ -57,8 +61,8 @@ server {
 # /etc/letsencrypt/live/${DOMAIN}/ (provisioned by install.sh certbot step).
 # ---------------------------------------------------------------------------
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
     http2 on;
     server_name ${DOMAIN};
     access_log /var/log/nginx/access.log sd_timing;
@@ -128,3 +132,19 @@ server {
         proxy_read_timeout 300s;
     }
 }
+
+# ---------------------------------------------------------------------------
+# Extra sites — server blocks of other apps on this host, from the host
+# directory /etc/servicedesk/nginx-sites.d/ (mounted read-only). Never edited
+# by install.sh/update.sh. Rules for those files (see
+# deploy/nginx/extra-site.conf.example):
+#   • listen 443 only — port 80 above answers the ACME challenge and redirects
+#     to https for EVERY host name, so certificates for extra domains
+#     (deploy/cert-add.sh) work without a port-80 block of their own;
+#   • never default_server (the servicedesk blocks above own it);
+#   • proxy_pass to the other app's container on the shared `edge` network
+#     through a variable + Docker's resolver, so nginx still starts while
+#     that app is down;
+#   • apply changes with deploy/nginx-reload.sh (nginx -t first).
+# ---------------------------------------------------------------------------
+include /etc/nginx/sites-extra/*.conf;

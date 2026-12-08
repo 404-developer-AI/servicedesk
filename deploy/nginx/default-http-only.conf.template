@@ -31,8 +31,10 @@ log_format sd_timing '$remote_addr - $remote_user [$time_local] "$request_method
                      'rt=$request_time urt=$upstream_response_time uct=$upstream_connect_time';
 
 server {
-    listen 80;
-    listen [::]:80;
+    # default_server: unknown host names keep landing here, whatever extra
+    # sites are included at the bottom.
+    listen 80 default_server;
+    listen [::]:80 default_server;
     server_name ${DOMAIN};
     access_log /var/log/nginx/access.log sd_timing;
 
@@ -87,3 +89,13 @@ server {
         proxy_read_timeout 300s;
     }
 }
+
+# ---------------------------------------------------------------------------
+# Extra sites — server blocks of other apps on this host, from the host
+# directory /etc/servicedesk/nginx-sites.d/ (mounted read-only). Never edited
+# by install.sh/update.sh. Their own server_name, never default_server;
+# proxy_pass through a variable + Docker's resolver so nginx still starts
+# while the other app is down; apply changes with deploy/nginx-reload.sh.
+# See deploy/nginx/extra-site.conf.example.
+# ---------------------------------------------------------------------------
+include /etc/nginx/sites-extra/*.conf;

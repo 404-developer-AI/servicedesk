@@ -41,6 +41,12 @@ readonly BLOB_ROOT="/var/lib/servicedesk/blobs"
 # back. Bind-mounted into the app at the same path so Options.SignalDirectory
 # matches inside + outside the container.
 readonly CERT_RENEW_DIR="/var/lib/servicedesk/cert-renew"
+# Extra nginx sites (server blocks of other apps on this host), mounted
+# read-only into the nginx container; created here, contents never touched.
+readonly NGINX_SITES_DIR="${SECRETS_DIR}/nginx-sites.d"
+# Shared external Docker network nginx joins next to its own; other apps
+# attach their container to it. Must match docker-compose.yml.
+readonly EDGE_NETWORK="edge"
 readonly SUMMARY_FILE="/root/servicedesk-install-summary.txt"
 readonly INSTALL_DIR_DEFAULT="/opt/servicedesk"
 readonly REPO_URL_DEFAULT="https://github.com/404-developer-AI/servicedesk.git"
@@ -606,6 +612,27 @@ prepare_cert_renew_dir() {
 }
 
 # ===========================================================================
+# 8c. host sharing: extra-sites directory + shared `edge` network. Other apps
+#     on this host put their nginx server blocks in NGINX_SITES_DIR and attach
+#     their container to EDGE_NETWORK. Both are created when missing and
+#     otherwise left alone — the contents belong to those apps.
+# ===========================================================================
+prepare_host_sharing() {
+    if [[ -d "$NGINX_SITES_DIR" ]]; then
+        ok "Extra nginx sites dir ${NGINX_SITES_DIR} already exists — contents left as-is."
+    else
+        log "Creating extra nginx sites dir ${NGINX_SITES_DIR} …"
+        install -d -m 755 -o root -g root "$NGINX_SITES_DIR"
+    fi
+    if docker network inspect "$EDGE_NETWORK" >/dev/null 2>&1; then
+        ok "Docker network ${EDGE_NETWORK} already exists."
+    else
+        log "Creating shared Docker network ${EDGE_NETWORK} …"
+        docker network create "$EDGE_NETWORK" >/dev/null
+    fi
+}
+
+# ===========================================================================
 # 9. clone or update the repo at INSTALL_DIR
 # ===========================================================================
 clone_repo() {
@@ -772,18 +799,25 @@ start_nginx() {
 # ===========================================================================
 # 14b. cert-renew systemd units (SSL=yes only).
 #
-# Installs three files:
+# Installs five files:
 #   • /usr/local/sbin/servicedesk-cert-renew.sh   (wrapper script)
 #   • /etc/systemd/system/servicedesk-cert-renew.path
 #   • /etc/systemd/system/servicedesk-cert-renew.service
+#   • /etc/systemd/system/servicedesk-cert-renew-all.service
+#   • /etc/systemd/system/servicedesk-cert-renew-all.timer
 #
 # The path unit watches /var/lib/servicedesk/cert-renew/renew.request. When
 # the app container writes that file (via the Health-page "Renew now"-action)
 # systemd fires the oneshot service, which runs certbot in the existing
 # compose `certs`-profile container and HUPs nginx on success.
 #
-# Result: renewal is admin-triggered, UI-driven, audit-logged; the app
-# container stays unprivileged (no docker socket, no setuid helper).
+# The timer runs the same script with --all twice a day: `certbot renew` for
+# every certificate in the volume (extra domains from deploy/cert-add.sh
+# included), nginx HUP only when one was renewed.
+#
+# Result: renewal is automatic, with an admin-triggered, audit-logged "Renew
+# now" on top; the app container stays unprivileged (no docker socket, no
+# setuid helper).
 # ===========================================================================
 install_cert_renew_units() {
     if [[ "$SSL" != "yes" ]]; then
@@ -804,10 +838,18 @@ install_cert_renew_units() {
     install -m 644 -o root -g root \
         "${src_dir}/servicedesk-cert-renew.service" \
         "/etc/systemd/system/servicedesk-cert-renew.service"
+    install -m 644 -o root -g root \
+        "${src_dir}/servicedesk-cert-renew-all.service" \
+        "/etc/systemd/system/servicedesk-cert-renew-all.service"
+    install -m 644 -o root -g root \
+        "${src_dir}/servicedesk-cert-renew-all.timer" \
+        "/etc/systemd/system/servicedesk-cert-renew-all.timer"
 
     systemctl daemon-reload
     systemctl enable --now servicedesk-cert-renew.path >/dev/null
+    systemctl enable --now servicedesk-cert-renew-all.timer >/dev/null
     ok "Cert-renew path watcher enabled — \"Renew now\" on the Health page is live."
+    ok "Cert-renew timer enabled — every certificate renews automatically (twice daily)."
 }
 
 # ===========================================================================
@@ -842,7 +884,8 @@ Postgres:
 TLS:                ${SSL}
 $([[ "$SSL" == "yes" ]] && cat <<TLS_EOF
 Let's Encrypt cert: /etc/letsencrypt/live/${DOMAIN}/fullchain.pem (inside certbot volume)
-Cert renewal:       Settings → Health → TLS certificate → "Renew now"
+Cert renewal:       automatic, twice daily (servicedesk-cert-renew-all.timer)
+                    on demand: Settings → Health → TLS certificate → "Renew now"
                     (backed by servicedesk-cert-renew.path systemd unit)
 TLS_EOF
 )
@@ -854,6 +897,11 @@ Day-to-day operations:
   Container status: docker compose -f ${INSTALL_DIR}/deploy/docker-compose.yml ps
   App logs:         docker logs -f servicedesk-app-1
   nginx logs:       docker logs -f servicedesk-nginx-1
+
+Other apps on this host:
+  nginx sites:      ${NGINX_SITES_DIR}/*.conf  (apply: sudo ${INSTALL_DIR}/deploy/nginx-reload.sh)
+  Docker network:   ${EDGE_NETWORK}  (attach the other app's container)
+  Extra cert:       sudo ${INSTALL_DIR}/deploy/cert-add.sh <domain>
 
 ===========================================================================
 SECURITY — DELETE THIS FILE ONCE YOU HAVE COPIED THE VALUES TO A PASSWORD
@@ -896,6 +944,7 @@ main() {
     generate_env_conf
     prepare_blob_root
     prepare_cert_renew_dir
+    prepare_host_sharing
     clone_repo
     select_nginx_template
     start_app

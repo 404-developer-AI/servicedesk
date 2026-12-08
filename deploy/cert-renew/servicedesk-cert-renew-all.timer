@@ -1,0 +1,18 @@
+# servicedesk-cert-renew-all.timer — twice-daily `certbot renew` (the cadence
+# Let's Encrypt recommends). certbot only renews certificates within 30 days
+# of expiry, so most runs change nothing and leave nginx alone.
+
+[Unit]
+Description=Servicedesk TLS cert renewal for all certificates (twice daily)
+Documentation=https://github.com/404-developer-AI/servicedesk
+
+[Timer]
+OnCalendar=*-*-* 03,15:00:00
+# Spread the load on Let's Encrypt and avoid every install hitting it at once.
+RandomizedDelaySec=1h
+# Catch up after the host was off at the scheduled moment.
+Persistent=true
+Unit=servicedesk-cert-renew-all.service
+
+[Install]
+WantedBy=timers.target

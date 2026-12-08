@@ -1,0 +1,56 @@
+# extra-site.conf.example — starting point for another app's site behind the
+# servicedesk nginx. Not loaded itself: copy it to
+#   /etc/servicedesk/nginx-sites.d/<app>.conf
+# replace app.example.com / other-app:8080, then apply with
+#   sudo /opt/servicedesk/deploy/nginx-reload.sh
+#
+# Before the first reload:
+#   1. DNS for app.example.com points at this host;
+#   2. sudo /opt/servicedesk/deploy/cert-add.sh app.example.com
+#   3. the app's container is attached to the shared `edge` Docker network
+#      (compose: `networks: { edge: { external: true } }`).
+#
+# Available from the servicedesk config (http level): log format `sd_timing`,
+# map `$connection_upgrade`, rate-limit zone `auth`. Don't redefine them —
+# nginx -t fails on a duplicate and the reload is refused.
+
+server {
+    # 443 only: the servicedesk's port-80 block answers the ACME challenge
+    # and redirects every host name to https. Never `default_server`.
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name app.example.com;
+    access_log /var/log/nginx/access.log sd_timing;
+
+    ssl_certificate     /etc/letsencrypt/live/app.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache   shared:MozSSL:10m;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    client_max_body_size 10M;
+
+    # Resolve the upstream at request time through Docker's embedded DNS.
+    # A literal `proxy_pass http://other-app:8080;` is resolved at startup:
+    # if that container is down, nginx refuses to start — and takes the
+    # servicedesk down with it.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $other_app_upstream http://other-app:8080;
+
+    location / {
+        proxy_pass $other_app_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 300s;
+    }
+}

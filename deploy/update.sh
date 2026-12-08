@@ -11,7 +11,9 @@
 #   6. wait for health
 #   7. ON FAILURE → automatic rollback to previous git ref + rebuild + start
 #   8. pull the nginx image + recreate it if the image or template changed
-#   9. prune superseded images + build cache older than a week
+#      (only after `nginx -t` passes on the new config, extra sites included)
+#   9. prune the servicedesk's own superseded images + build cache older than
+#      a week (other apps' images on this host are never touched)
 #  10. re-apply REVOKE UPDATE, DELETE ON audit_log (idempotent)
 #
 # Data-loss guarantees:
@@ -34,6 +36,11 @@ readonly ENV_CONF_FILE="${SECRETS_DIR}/env.conf"
 readonly INSTALL_DIR_DEFAULT="/opt/servicedesk"
 readonly PG_APP_DB="servicedesk"
 readonly CERT_RENEW_DIR="/var/lib/servicedesk/cert-renew"
+# Host sharing — must match install.sh + docker-compose.yml + Dockerfile.
+readonly NGINX_SITES_DIR="${SECRETS_DIR}/nginx-sites.d"
+readonly EDGE_NETWORK="edge"
+readonly APP_IMAGE_REPO="servicedesk/app"
+readonly APP_IMAGE_LABEL="be.steaan.app=servicedesk"
 # Connection budget (v0.0.99) — must match install.sh.
 readonly PG_MAX_CONNECTIONS="200"
 readonly PG_LOG_MIN_DURATION_MS_DEFAULT="500"
@@ -332,6 +339,25 @@ _append_env_conf_if_missing() {
 }
 
 # ===========================================================================
+# 5b2. host sharing: extra nginx sites dir + shared `edge` network. The new
+#      docker-compose.yml mounts the dir into nginx and declares `edge` as an
+#      external network, so both must exist before the first compose call.
+#      Created when missing; the dir's contents belong to other apps and are
+#      never touched.
+# ===========================================================================
+ensure_host_sharing() {
+    if [[ ! -d "$NGINX_SITES_DIR" ]]; then
+        log "Creating extra nginx sites dir ${NGINX_SITES_DIR} …"
+        install -d -m 755 -o root -g root "$NGINX_SITES_DIR"
+    fi
+    if ! docker network inspect "$EDGE_NETWORK" >/dev/null 2>&1; then
+        log "Creating shared Docker network ${EDGE_NETWORK} …"
+        docker network create "$EDGE_NETWORK" >/dev/null
+    fi
+    ok "Host sharing ready (${NGINX_SITES_DIR}, network ${EDGE_NETWORK})."
+}
+
+# ===========================================================================
 # 5c. cert-renew bridge (v0.0.18). Installs or refreshes the host-side
 #     systemd.path + service + wrapper script that implement the Health-page
 #     "Renew now"-action. Idempotent: files are install(1)'d (overwrite OK),
@@ -376,6 +402,14 @@ ensure_cert_renew_bridge() {
     install -m 644 -o root -g root \
         "${src_dir}/servicedesk-cert-renew.service" \
         "/etc/systemd/system/servicedesk-cert-renew.service"
+    # Scheduled renewal of every certificate in the volume (same script,
+    # --all). Older installs only renewed when an admin clicked "Renew now".
+    install -m 644 -o root -g root \
+        "${src_dir}/servicedesk-cert-renew-all.service" \
+        "/etc/systemd/system/servicedesk-cert-renew-all.service"
+    install -m 644 -o root -g root \
+        "${src_dir}/servicedesk-cert-renew-all.timer" \
+        "/etc/systemd/system/servicedesk-cert-renew-all.timer"
 
     systemctl daemon-reload
     if ! systemctl is-enabled servicedesk-cert-renew.path >/dev/null 2>&1; then
@@ -384,7 +418,14 @@ ensure_cert_renew_bridge() {
     if ! systemctl is-active servicedesk-cert-renew.path >/dev/null 2>&1; then
         systemctl start servicedesk-cert-renew.path
     fi
+    if ! systemctl is-enabled servicedesk-cert-renew-all.timer >/dev/null 2>&1; then
+        systemctl enable servicedesk-cert-renew-all.timer >/dev/null
+    fi
+    if ! systemctl is-active servicedesk-cert-renew-all.timer >/dev/null 2>&1; then
+        systemctl start servicedesk-cert-renew-all.timer
+    fi
     ok "Cert-renew bridge active — \"Renew now\" on the Health page is live."
+    ok "Cert-renew timer active — every certificate renews automatically (twice daily)."
 }
 
 # ===========================================================================
@@ -468,13 +509,34 @@ wait_for_health_or_rollback() {
 #    for a template change: the entrypoint renders *.template via envsubst
 #    only at container start. Recreating costs a ~1-2 s blip; nothing
 #    happens when neither changed.
+#
+#    Before any recreate, the new image renders the new template in a
+#    throwaway container and runs `nginx -t` over it plus every extra site in
+#    NGINX_SITES_DIR. A failure keeps the running nginx as-is: a broken file
+#    of another app must never take the servicedesk offline.
 # ===========================================================================
+nginx_config_valid() {
+    local out
+    if out="$(cd "${INSTALL_DIR}/deploy" && DOMAIN="$DOMAIN" \
+            docker compose run --rm --no-deps -T nginx nginx -t 2>&1)"; then
+        return 0
+    fi
+    printf '%s\n' "$out" | tail -20 >&2
+    return 1
+}
+
 update_nginx() {
     local before after diff
     before="$(docker inspect -f '{{.Image}}' servicedesk-nginx-1 2>/dev/null || echo "")"
 
     if ! (cd "${INSTALL_DIR}/deploy" && DOMAIN="$DOMAIN" docker compose pull --quiet nginx); then
         warn "Could not pull the nginx image — keeping the local one."
+    fi
+
+    if ! nginx_config_valid; then
+        warn "nginx config test FAILED (output above) — nginx was NOT recreated and keeps running its current config."
+        warn "Fix or remove the offending file in ${NGINX_SITES_DIR}/, then run: cd ${INSTALL_DIR}/deploy && DOMAIN=${DOMAIN} docker compose up -d --no-deps --force-recreate nginx"
+        return 0
     fi
 
     diff="$(git -C "$INSTALL_DIR" diff --name-only "$PREVIOUS_SHA" HEAD -- deploy/nginx/ 2>/dev/null || echo "")"
@@ -493,6 +555,12 @@ update_nginx() {
         ok "nginx updated to a new image."
     else
         ok "nginx image and config unchanged."
+    fi
+    # The superseded nginx image is ours to drop (prune_docker only removes
+    # images labelled as the servicedesk's). Refused, and kept, while any
+    # container still uses it.
+    if [[ -n "$before" && -n "$after" && "$before" != "$after" ]]; then
+        docker image rm "$before" >/dev/null 2>&1 || true
     fi
 }
 
@@ -710,15 +778,37 @@ check_build_space() {
 # images pile up release after release (prod reached 25 GB of build cache).
 # A week of build cache is kept so the next build stays fast; a rollback
 # rebuilds from git and never needs an old image. Never fails the update.
+#
+# Only the servicedesk's own images: other apps on this host may keep an
+# unused image on purpose (e.g. their previous version for a rollback). The
+# build cache is shared and disposable, so that prune stays host-wide.
 # ===========================================================================
 prune_docker() {
-    log "Pruning old Docker images and build cache …"
+    log "Pruning old servicedesk images and build cache …"
     # -a: superseded app images keep their version tag (servicedesk/app:0.1.x),
-    # so they are never "dangling"; remove every unused image older than a week.
-    docker image prune -a -f --filter until=168h >/dev/null 2>&1 || warn "docker image prune failed — skipped."
+    # so they are never "dangling". The label (set in the Dockerfile) limits
+    # the prune to our own images, tagged or dangling.
+    docker image prune -a -f --filter "label=${APP_IMAGE_LABEL}" --filter until=168h >/dev/null 2>&1 \
+        || warn "docker image prune failed — skipped."
+    prune_unlabelled_app_images
     docker builder prune -f --filter until=168h >/dev/null 2>&1 || warn "docker builder prune failed — skipped."
     ok "Docker cleanup done."
     docker system df 2>/dev/null || true
+}
+
+# App images built before the Dockerfile carried the label: matched by name,
+# same one-week rule. `docker image rm` refuses (and we keep) an image a
+# container still uses.
+prune_unlabelled_app_images() {
+    local cutoff ref created
+    cutoff=$(( $(date +%s) - 168 * 3600 ))
+    while read -r ref; do
+        [[ -n "$ref" && "$ref" != *"<none>"* && "$ref" != "${APP_IMAGE_REPO}:${APP_VERSION:-}" ]] || continue
+        created="$(docker image inspect -f '{{.Created}}' "$ref" 2>/dev/null || true)"
+        [[ -n "$created" ]] || continue
+        (( $(date -d "$created" +%s 2>/dev/null || echo "$cutoff") < cutoff )) || continue
+        docker image rm "$ref" >/dev/null 2>&1 || true
+    done < <(docker image ls --filter "reference=${APP_IMAGE_REPO}" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null)
 }
 
 # ===========================================================================
@@ -735,6 +825,7 @@ main() {
     fetch_and_checkout
     reconcile_env_vars
     ensure_env_conf
+    ensure_host_sharing
     ensure_cert_renew_bridge
     relax_letsencrypt_perms
     ensure_postgres_tuning

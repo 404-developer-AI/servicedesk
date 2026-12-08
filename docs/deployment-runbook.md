@@ -52,12 +52,12 @@ Optional Postgres tuning overrides (v0.0.101), same env-var style: `PG_SHARED_BU
 3. Installs PostgreSQL 16 if absent, configures `listen_addresses` for the docker-gateway IP (172.17.0.1) and `max_connections = 200` (v0.0.99 — the app pins its Npgsql pool to 80, so the budget leaves room for pgAdmin/backups/update overlap), adds a `pg_hba.conf` line for the 172.17.0.0/16 bridge (scram-sha-256). Since v0.0.101 the same managed block also carries RAM-derived memory/planner tuning (`shared_buffers` 25 % of RAM capped at 8 GB, `effective_cache_size` 75 %, `work_mem` 16 MB, `maintenance_work_mem` RAM/16, SSD planner costs, `wal_compression`), preloads `pg_stat_statements` and sets `log_min_duration_statement` (default 500 ms); step 4 then creates the `pg_stat_statements` extension in the app database as superuser.
 4. Creates the Postgres role + `servicedesk` database (idempotent — separate psql calls because `CREATE DATABASE` can't run in a transaction).
 5. Generates `/etc/servicedesk/secrets.env` (mode 600 root:root) with the three required `SERVICEDESK_` env-vars. Skips this if the file already exists.
-6. Clones the repo into `/opt/servicedesk` (override via `INSTALL_DIR`).
+6. Creates `/etc/servicedesk/nginx-sites.d/` and the shared Docker network `edge` if they are missing (see section 6), then clones the repo into `/opt/servicedesk` (override via `INSTALL_DIR`).
 7. Picks the right nginx template based on SSL yes/no.
 8. Builds the image + starts the app container, waits for healthy.
 9. Applies `REVOKE UPDATE, DELETE ON audit_log FROM <role>` — the hash-chain invariant can then only be broken by direct superuser access.
 10. First-issue Let's Encrypt (standalone mode on :80) if SSL=yes.
-11. Starts nginx.
+11. Starts nginx and (SSL=yes) installs the certificate renewal units: the twice-daily `servicedesk-cert-renew-all.timer` and the Health-page "Renew now" bridge (section 5).
 12. Writes `/root/servicedesk-install-summary.txt` (mode 600) with the setup URL, DB credentials, and a delete-reminder. Prints the same content to stdout.
 
 ### After install
@@ -118,10 +118,12 @@ bash <(curl -sSL https://raw.githubusercontent.com/404-developer-AI/servicedesk/
 5. Diffs `.env.example` against `secrets.env` for new `SERVICEDESK_*` vars; prompts for each one.
 5b. Ensures Postgres `max_connections >= 200` (v0.0.99): if the effective value is lower, writes it into the servicedesk-managed `postgresql.conf` block and restarts Postgres (~2 s, restart-only parameter) while the old app is still running — Npgsql re-opens its pooled connections transparently. Skipped when the value is already ≥ 200 or no local Postgres is reachable via `psql`.
 5c. Postgres server tuning (v0.0.101): the same step writes the RAM-derived memory/planner values, `wal_compression`, the slow-query threshold and `pg_stat_statements` (appended to any existing `shared_preload_libraries`) into the managed block — but **only for keys that are still at the Postgres default and not already in the block**, so a hand-tuned host is left alone. `max_connections` is only ever raised. Postgres is restarted once, only if the file changed, then `CREATE EXTENSION IF NOT EXISTS pg_stat_statements` runs in the app database. Both 5b/5c are skipped when no local Postgres is reachable via `psql`.
+5d. Creates `/etc/servicedesk/nginx-sites.d/` and the `edge` network when missing, and installs/refreshes the certificate renewal units (timer included) when a certificate exists.
 6. `docker compose build app` + stop/start.
 7. Waits 120 s for the new container to become healthy.
 8. **On health-fail → automatic rollback**: checks out the previous SHA, rebuilds, starts. You end up back on the version you started from; the failing version's container is gone.
-9. Reloads nginx only if `deploy/nginx/*` changed between the two refs.
+9. Pulls the pinned nginx image and recreates nginx when the image or `deploy/nginx/*` changed — but only after `nginx -t` passes on the new config including every extra site. A failing test keeps the running nginx as-is and prints the error.
+9b. Removes the servicedesk's own superseded images (label `be.steaan.app=servicedesk`, or `servicedesk/app:*` for images built before the label) and build cache older than a week. Other apps' images are never touched.
 10. Re-applies the `REVOKE UPDATE, DELETE ON audit_log` (idempotent — safe even on a no-op update).
 11. Prints a summary with the git range + landed commits.
 
@@ -279,7 +281,17 @@ Verify the memory tuning landed with `sudo -u postgres psql -tAc "SHOW shared_bu
 
 ## 5. TLS certificate renewal
 
-Renewals are admin-triggered from the Health page — there's no host cron and no certbot sidecar.
+Every certificate in the `certs` volume renews automatically: `servicedesk-cert-renew-all.timer` runs `certbot renew` twice a day (03:00 and 15:00 plus up to an hour of random delay). certbot only renews certificates within 30 days of expiry, and nginx is HUP'd only when one was actually renewed. The Health page's **Renew now** stays available for an immediate renewal of the servicedesk's own certificate. No certbot sidecar.
+
+### Scheduled renewal
+
+```bash
+systemctl list-timers servicedesk-cert-renew-all.timer   # next run
+journalctl -u servicedesk-cert-renew-all                 # certbot output of past runs
+systemctl start servicedesk-cert-renew-all.service       # run it now
+```
+
+A scheduled run writes to `renew.status` (and so to the Health card's "Last renew attempt") only when it renewed something ("Renewed automatically") or failed; a run with nothing due leaves the last result alone. It covers extra domains added with `deploy/cert-add.sh` too (section 6). It uses the webroot challenge for every certificate, including the first one `install.sh` issued in standalone mode.
 
 ### Normal flow
 
@@ -363,14 +375,61 @@ Installs created before v0.0.18 used a host-side cron entry (typically `@daily c
    grep -rI letsencrypt /etc/cron.* /etc/systemd/system/ /var/spool/cron/ 2>/dev/null
    ```
 
-Your only remaining renewal path should now be the `servicedesk-cert-renew.path` unit, triggered either by an admin click or by a future scheduled-renewal feature (not shipped yet — manual for now).
+Your remaining renewal paths should now be `servicedesk-cert-renew-all.timer` (scheduled) and the `servicedesk-cert-renew.path` unit (admin click).
 
 ### Disabling the bridge
 
 If for some reason you want to revert to manual / cron-based renewal:
 
 ```bash
+systemctl disable --now servicedesk-cert-renew-all.timer
 systemctl disable --now servicedesk-cert-renew.path
 ```
 
+Note that `update.sh` re-enables both on the next update.
+
 The Health card's "Renew now" button still POSTs the renew request — the request file just sits unprocessed. The card will still show the live `Days remaining` based on the cert file directly.
+
+## 6. Other apps on the same host
+
+The servicedesk can share its host with other Docker apps. Its nginx stays the only process on ports 80/443 and serves their sites too; each app keeps its own containers, database and backups.
+
+### What belongs to the servicedesk
+
+| Item | Owner | Notes |
+|---|---|---|
+| `/opt/servicedesk`, `/etc/servicedesk/{secrets.env,env.conf}`, `/var/lib/servicedesk/` | servicedesk | |
+| Docker network `servicedesk` (172.28.0.0/16), volumes `servicedesk_certs`, `servicedesk_acme-webroot` | servicedesk | Other apps' certificates live in `servicedesk_certs` too (see below). |
+| Images labelled `be.steaan.app=servicedesk` / named `servicedesk/app` | servicedesk | Only these are pruned by `update.sh`. |
+| `/etc/servicedesk/nginx-sites.d/*.conf` | the other apps | Created by `install.sh`/`update.sh`, contents never touched. Mounted read-only into nginx. |
+| Docker network `edge` | shared | External; nginx joins it, other apps attach their container. Never removed by the servicedesk. |
+| PostgreSQL | shared | The installer only rewrites its own marked block in `postgresql.conf` / `pg_hba.conf`; `max_connections` is only ever raised. `backup.sh` dumps only the `servicedesk` database. A PostgreSQL major-version upgrade affects every database on the host — plan it as such. |
+
+### Adding a site
+
+1. Point DNS for the new domain at the host.
+2. Attach the app's container to the `edge` network (compose: a network `edge` with `external: true`).
+3. Request a certificate — it is renewed with the others from then on:
+
+   ```bash
+   sudo /opt/servicedesk/deploy/cert-add.sh app.example.com            # email defaults to APP_LE_EMAIL
+   ```
+
+4. Copy `deploy/nginx/extra-site.conf.example` to `/etc/servicedesk/nginx-sites.d/<app>.conf`, fill in the domain and the container name, then apply:
+
+   ```bash
+   sudo /opt/servicedesk/deploy/nginx-reload.sh
+   ```
+
+   The script runs `nginx -t` first and only reloads when the whole config is valid; otherwise the running nginx stays as it was.
+
+Rules for a site file:
+- **443 only.** The servicedesk's port-80 server answers the ACME challenge and redirects to https for every host name.
+- **Never `default_server`** — unknown host names keep landing on the servicedesk.
+- **`proxy_pass` through a variable** with `resolver 127.0.0.11` (as in the example). A literal host name is resolved when nginx starts: if that app's container is down at that moment (a reboot, an update), nginx refuses to start and the servicedesk goes offline with it.
+- Don't redefine `sd_timing`, `$connection_upgrade` or the `auth` rate-limit zone — reuse them.
+- Always apply changes with `nginx-reload.sh`. A broken file that is never reloaded still breaks the next nginx start; `update.sh` tests the config before it recreates nginx and leaves the old one running if the test fails.
+
+### Disk space
+
+`update.sh` and `backup.sh` check the free space on the disk they write to, so space taken by other apps counts against the same limits (`UPDATE_MIN_FREE_GB`, `BACKUP_MIN_FREE_PERCENT`).
