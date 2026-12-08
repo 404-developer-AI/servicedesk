@@ -227,7 +227,7 @@ public sealed class TicketMutationService : ITicketMutationService
         // Trigger evaluator (v0.0.24 Blok 2): any provided field counts as
         // "changed" (a same-value update still trips the Selective check —
         // refining that would cost a pre-update fetch we don't pay elsewhere).
-        changeSet ??= new TriggerChangeSet(DeriveChangedFields(update), ArticleAdded: false);
+        changeSet ??= ChangeSetFor(update);
         using var origin = TriggerOrigin.Agent(actor.UserId);
         await _triggers.EvaluateAsync(
             ticketId: ticketId,
@@ -236,6 +236,15 @@ public sealed class TicketMutationService : ITicketMutationService
             changeSet: changeSet,
             ct: ct);
     }
+
+    /// The trigger ChangeSet of an agent field update (single PATCH and bulk
+    /// alike): the changed field keys, plus whether the agent set a
+    /// pending-till that a trigger must not overwrite.
+    public static TriggerChangeSet ChangeSetFor(TicketFieldUpdate update)
+        => new(DeriveChangedFields(update), ArticleAdded: false)
+        {
+            PendingTillSetByAgent = update.PendingTillUtc.HasValue,
+        };
 
     public static HashSet<string> DeriveChangedFields(TicketFieldUpdate update)
     {

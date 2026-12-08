@@ -20,6 +20,14 @@ public sealed record TriggerChangeSet(
     /// creation path sets it.
     public bool IsTicketCreation { get; init; }
 
+    /// True when the agent's own change that started this pass set a
+    /// pending-till (side panel, PATCH or bulk "Pending till"). The agent's
+    /// moment wins: a trigger <c>set_pending_till</c> in this pass — chained
+    /// passes included, the flag rides along via <c>with</c> — is a logged
+    /// no-op instead of overwriting it (2026-12-08: bulk set a date in
+    /// February, a status trigger reset it to the next morning).
+    public bool PendingTillSetByAgent { get; init; }
+
     /// Set only on a form pass: a back-office step (v0.1.54 — a form was
     /// submitted to, handled by or reopened on the Back office forms list) or
     /// a form save (v0.1.58 — <see cref="TriggerFormEvent.SaveEvent"/> set).

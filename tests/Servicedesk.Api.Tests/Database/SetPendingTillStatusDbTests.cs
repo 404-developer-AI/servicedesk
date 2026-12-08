@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dapper;
 using Servicedesk.Infrastructure.Persistence.Taxonomy;
 using Servicedesk.Infrastructure.Persistence.Tickets;
+using Servicedesk.Infrastructure.Tickets;
 using Servicedesk.Infrastructure.Triggers;
 using Servicedesk.Infrastructure.Triggers.Actions;
 using Xunit;
@@ -10,7 +11,8 @@ namespace Servicedesk.Api.Tests.Database;
 
 /// The trigger <c>set_pending_till</c> action with a fixed value (absolute /
 /// relative / business days) keeps the Pending invariant like the form-field
-/// mode: on a ticket outside a Pending status it fails and writes nothing.
+/// mode: on a ticket outside a Pending status it fails and writes nothing. A
+/// pending-till the agent set in the change that started the pass is kept.
 [Collection(PostgresCollection.Name)]
 public sealed class SetPendingTillStatusDbTests
 {
@@ -50,6 +52,29 @@ public sealed class SetPendingTillStatusDbTests
         Assert.Equal(TriggerActionStatus.Applied, result.Status);
     }
 
+    [PostgresFact]
+    public async Task The_agents_own_pending_till_in_the_same_change_is_kept()
+    {
+        var ticketId = await TicketAsync("Pending");
+        var agentMoment = new DateTime(2099, 2, 18, 14, 0, 0, DateTimeKind.Utc);
+        await using (var c = await _db.DataSource.OpenConnectionAsync())
+            await c.ExecuteAsync("UPDATE tickets SET pending_till_utc = @agentMoment WHERE id = @ticketId",
+                new { agentMoment, ticketId });
+        var agentChange = TicketMutationService.ChangeSetFor(
+            new TicketFieldUpdate(StatusId: Guid.NewGuid(), PendingTillUtc: agentMoment));
+
+        foreach (var json in new[]
+                 {
+                     """{ "kind": "set_pending_till", "relative": "P1D" }""",
+                     """{ "kind": "set_pending_till", "clear": true }""",
+                 })
+        {
+            var result = await ApplyAsync(ticketId, json, agentChange);
+            Assert.Equal(TriggerActionStatus.NoOp, result.Status);
+        }
+        Assert.Equal(agentMoment, await PendingTillAsync(ticketId));
+    }
+
     // ---- one-shot cleanup in the bootstrapper -------------------------------
 
     [PostgresFact]
@@ -86,7 +111,7 @@ public sealed class SetPendingTillStatusDbTests
         return await seed.TicketAsync("Reminder", await seed.ContactAsync(), queue, status, await seed.PriorityAsync());
     }
 
-    private async Task<TriggerActionResult> ApplyAsync(Guid ticketId, string actionJson)
+    private async Task<TriggerActionResult> ApplyAsync(Guid ticketId, string actionJson, TriggerChangeSet? changeSet = null)
     {
         var tickets = TriggerWriteKit.Tickets(_db.DataSource);
         var handler = new SetPendingTillHandler(
@@ -94,7 +119,7 @@ public sealed class SetPendingTillStatusDbTests
         var ticket = (await tickets.GetCoreAsync(ticketId, default))!;
         using var action = JsonDocument.Parse(actionJson);
         return await handler.ApplyAsync(action.RootElement,
-            new TriggerEvaluationContext(ticketId, ticket, null, TriggerChangeSet.Empty, DateTime.UtcNow, Guid.NewGuid()), default);
+            new TriggerEvaluationContext(ticketId, ticket, null, changeSet ?? TriggerChangeSet.Empty, DateTime.UtcNow, Guid.NewGuid()), default);
     }
 
     private async Task<DateTime?> PendingTillAsync(Guid ticketId)

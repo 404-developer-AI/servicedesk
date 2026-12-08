@@ -41,6 +41,13 @@ internal sealed class SetPendingTillHandler : ITriggerActionHandler
         // ONLY this trigger for that ticket's pending-cycle (other reminder
         // triggers skip until the pointer clears). One-shot — the pointer is
         // wiped after the chained trigger runs.
+        //
+        // The agent's own pending-till in the change that started this pass
+        // wins over every shape (clear included) — see
+        // TriggerChangeSet.PendingTillSetByAgent.
+        if (ctx.ChangeSet.PendingTillSetByAgent)
+            return TriggerActionResult.NoOp(Kind, new { reason = "The agent set the pending till in this change; kept." });
+
         if (actionJson.TryGetProperty("clear", out var clearEl) && clearEl.ValueKind == JsonValueKind.True)
         {
             var ok = await _mutator.SetPendingTillAsync(ctx.TicketId, null, ctx.TriggerId, nextTriggerId: null, ct);

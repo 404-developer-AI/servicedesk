@@ -229,8 +229,7 @@ public static partial class TicketEndpoints
             await mutations.PublishFieldUpdateAsync(
                 actor, id, update,
                 auditPayload: req,
-                changeSet: new TriggerChangeSet(
-                    TicketMutationService.DeriveChangedFields(requested), ArticleAdded: false),
+                changeSet: TicketMutationService.ChangeSetFor(requested),
                 ct);
 
             var companyAlert = await BuildCompanyAlertAsync(companies, detail.Ticket.CompanyId, detail.Ticket.RequesterContactId, ct);

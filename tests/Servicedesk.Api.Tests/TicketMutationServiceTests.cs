@@ -414,6 +414,13 @@ public sealed class TicketMutationServiceTests
     }
 
     [Fact]
+    public void The_change_set_marks_an_agent_set_pending_till()
+    {
+        Assert.True(TicketMutationService.ChangeSetFor(new TicketFieldUpdate(PendingTillUtc: DateTime.UtcNow.AddDays(30))).PendingTillSetByAgent);
+        Assert.False(TicketMutationService.ChangeSetFor(new TicketFieldUpdate(StatusId: Guid.NewGuid())).PendingTillSetByAgent);
+    }
+
+    [Fact]
     public void An_empty_update_changes_nothing()
     {
         Assert.Empty(TicketMutationService.DeriveChangedFields(new TicketFieldUpdate()));
