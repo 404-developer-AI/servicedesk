@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/auth/authStore";
 import { TwoFactorSection } from "@/pages/profile/TwoFactorSection";
 import { ChangePasswordSection } from "@/pages/profile/ChangePasswordSection";
+import { TicketGroupsSection } from "@/pages/profile/ticketGroups/TicketGroupsSection";
 import { useTheme } from "@/app/ThemeProvider";
 import { ThemePicker } from "@/components/ThemePicker";
 import { MySessionsCard } from "@/components/auth/MySessionsCard";
@@ -67,6 +68,8 @@ export function ProfilePage() {
       </section>
 
       {isAgent ? <PostCloseRedirectSection /> : null}
+
+      {isAgent ? <TicketGroupsSection /> : null}
 
       {isAgent ? <TagNotificationsSection /> : null}
 

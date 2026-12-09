@@ -29,7 +29,7 @@ A self-hosted helpdesk for IT service teams. One install per organisation, on a 
 - Triggers, SLA targets, call-back and research flags, merge and split, and bulk actions on many tickets at once.
 
 **Finding things**
-- Saved views with their own filters, grouping, column layout and an optional search box.
+- Saved views with their own filters, grouping, column layout and an optional search box. Each agent chooses on their profile which groups start collapsed, per view, with a red dot on a collapsed group that holds New or Open tickets.
 - Global search (Ctrl/Cmd+K) across tickets, contacts, companies, knowledge base and settings — always limited to what the user may see.
 
 **For your customers**

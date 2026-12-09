@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +19,8 @@ public sealed class UserPreferencesEndpointsTests : IClassFixture<SharedHostFixt
     private static readonly Guid OpenView = Guid.Parse("e1000000-0000-0000-0000-000000000002");
 
     private readonly SharedHostFixture _hosts;
-    private readonly MemoryPreferenceStore _store = MemoryPreferenceStore.Shared;
+    private static readonly MemoryPreferenceStore Store = new();
+    private readonly MemoryPreferenceStore _store = Store;
 
     public UserPreferencesEndpointsTests(SharedHostFixture hosts)
     {
@@ -86,7 +86,7 @@ public sealed class UserPreferencesEndpointsTests : IClassFixture<SharedHostFixt
         var host = _hosts.Host("preferences-fakes", b => b.ConfigureServices(services =>
         {
             services.RemoveAll<IUserPreferenceStore>();
-            services.AddSingleton<IUserPreferenceStore>(MemoryPreferenceStore.Shared);
+            services.AddSingleton<IUserPreferenceStore>(Store);
             services.RemoveAll<IViewRepository>();
             services.AddSingleton(Fake<IViewRepository>.Create((m, a) => m.Name == nameof(IViewRepository.GetAsync)
                 ? Task.FromResult(ViewFor((Guid)a![0]!))
@@ -99,43 +99,4 @@ public sealed class UserPreferencesEndpointsTests : IClassFixture<SharedHostFixt
         ? new View(id, Guid.NewGuid(), "View", "{}", "number,status", 0, true, "{}",
             DateTime.UtcNow, DateTime.UtcNow, AllowUserColumns: id == OpenView)
         : null;
-
-    /// One store for the derived host (built once per fixture); each test
-    /// clears it in the constructor.
-    private sealed class MemoryPreferenceStore : IUserPreferenceStore
-    {
-        public static readonly MemoryPreferenceStore Shared = new();
-        public ConcurrentDictionary<(Guid UserId, string Key), string> Values { get; } = new();
-
-        public Task<string?> GetAsync(Guid userId, string key, CancellationToken ct) =>
-            Task.FromResult(Values.TryGetValue((userId, key), out var v) ? v : null);
-
-        public Task<IReadOnlyDictionary<string, string>> GetManyAsync(Guid userId, IReadOnlyCollection<string> keys, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyDictionary<string, string>>(Values
-                .Where(e => e.Key.UserId == userId && keys.Contains(e.Key.Key))
-                .ToDictionary(e => e.Key.Key, e => e.Value));
-
-        public Task<IReadOnlyDictionary<string, string>> GetByPrefixAsync(Guid userId, string prefix, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyDictionary<string, string>>(Values
-                .Where(e => e.Key.UserId == userId && e.Key.Key.StartsWith(prefix, StringComparison.Ordinal))
-                .ToDictionary(e => e.Key.Key, e => e.Value));
-
-        public Task SetAsync(Guid userId, string key, string value, CancellationToken ct)
-        {
-            Values[(userId, key)] = value;
-            return Task.CompletedTask;
-        }
-
-        public Task SetManyAsync(Guid userId, IReadOnlyDictionary<string, string> values, CancellationToken ct)
-        {
-            foreach (var (k, v) in values) Values[(userId, k)] = v;
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(Guid userId, string key, CancellationToken ct)
-        {
-            Values.TryRemove((userId, key), out _);
-            return Task.CompletedTask;
-        }
-    }
 }

@@ -464,6 +464,7 @@ export function TicketListPage() {
             <GroupedTicketList
               items={items}
               displayConfig={displayConfig}
+              viewId={viewId}
               onRowClick={handleRowClick}
               selection={selection}
               footer={

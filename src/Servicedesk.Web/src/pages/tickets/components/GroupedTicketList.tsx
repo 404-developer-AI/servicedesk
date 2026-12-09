@@ -10,6 +10,14 @@ import { columnsForLayout } from "./TicketTable";
 import { alignClass } from "@/lib/ticketColumns";
 import { taxonomyApi } from "@/lib/taxonomy-api";
 import { settingsApi, type TicketGroupingSettings } from "@/lib/settings-api";
+import { preferencesApi } from "@/lib/preferences-api";
+import { useAuth } from "@/auth/authStore";
+import {
+  FLOAT_GROUP_KEYS,
+  hasPickupWork,
+  preferenceGroupKey,
+  startsCollapsed,
+} from "@/lib/ticketGroupCollapse";
 import { cn } from "@/lib/utils";
 import { useColumnPrefsStore } from "@/stores/useColumnPrefsStore";
 import { useTheme } from "@/app/ThemeProvider";
@@ -210,6 +218,9 @@ export type TicketSelection = {
 type GroupedTicketListProps = {
   items: TicketListItem[];
   displayConfig: DisplayConfig;
+  /// The open view — its per-group start state comes from the agent's
+  /// Profile → Ticket list groups. Null = no view (general default only).
+  viewId?: string | null;
   onRowClick: (id: string) => void;
   footer?: React.ReactNode;
   selection?: TicketSelection;
@@ -260,14 +271,24 @@ function TriStateCheckbox({
 export function GroupedTicketList({
   items,
   displayConfig,
+  viewId,
   onRowClick,
   footer,
   selection,
 }: GroupedTicketListProps) {
   const theme = useTheme();
-  const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(
-    new Set(),
+  const { user } = useAuth();
+  // Start state per group from the agent's profile; a click on a bar is a
+  // toggle for the moment only (kept until the view changes, never saved).
+  const { data: groupPref } = useQuery({
+    queryKey: ["preferences", "ticket-groups"],
+    queryFn: preferencesApi.getTicketGroups,
+    staleTime: 5 * 60_000,
+  });
+  const [toggled, setToggled] = React.useState<{ viewId: string | null | undefined; collapsed: Map<string, boolean> }>(
+    () => ({ viewId, collapsed: new Map() }),
   );
+  const toggledHere = toggled.viewId === viewId ? toggled.collapsed : undefined;
   // Anchor for shift-click range selection: the id of the last plain-clicked
   // row checkbox. Ref, not state — it never needs to re-render anything.
   const anchorRef = React.useRef<string | null>(null);
@@ -318,9 +339,9 @@ export function GroupedTicketList({
 
     const result: TicketGroup[] = [];
     const floatMeta = [
-      { key: "__float__", label: "Priority", color: PRIORITY_FLOAT_COLOR },
-      { key: "__float_callback__", label: "Call-back", color: colors.callback },
-      { key: "__float_research__", label: "Research", color: colors.research },
+      { key: FLOAT_GROUP_KEYS.priority, label: "Priority", color: PRIORITY_FLOAT_COLOR },
+      { key: FLOAT_GROUP_KEYS.callback, label: "Call-back", color: colors.callback },
+      { key: FLOAT_GROUP_KEYS.research, label: "Research", color: colors.research },
     ];
     floatBuckets.forEach((bucket, i) => {
       if (bucket.length > 0) result.push({ ...floatMeta[i], items: bucket });
@@ -382,12 +403,18 @@ export function GroupedTicketList({
     return map;
   }, [table.getRowModel().rows]);
 
+  function isGroupCollapsed(key: string): boolean {
+    const manual = toggledHere?.get(key);
+    if (manual !== undefined) return manual;
+    return startsCollapsed(groupPref, viewId, preferenceGroupKey(key, groupBy, user?.id));
+  }
+
   function toggleCollapse(key: string) {
-    setCollapsedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
+    const next = !isGroupCollapsed(key);
+    setToggled((prev) => {
+      const collapsed = new Map(prev.viewId === viewId ? prev.collapsed : undefined);
+      collapsed.set(key, next);
+      return { viewId, collapsed };
     });
   }
 
@@ -425,7 +452,9 @@ export function GroupedTicketList({
           </thead>
           <tbody>
             {orderedGroups.map((group) => {
-              const isCollapsed = collapsedGroups.has(group.key);
+              // The plain list without group bars ("__all__") never collapses.
+              const isCollapsed = showGroupHeaders && isGroupCollapsed(group.key);
+              const showPickupDot = isCollapsed && (groupPref?.openDot ?? true) && hasPickupWork(group.items);
               const color = group.color ?? "#6b7280";
               const groupAllSelected =
                 !!selection && group.items.length > 0 && group.items.every((t) => selection.selected.has(t.id));
@@ -469,6 +498,14 @@ export function GroupedTicketList({
                           <span className="text-[11px] text-muted-foreground/60">
                             {group.items.length} ticket{group.items.length !== 1 ? "s" : ""}
                           </span>
+                          {showPickupDot && (
+                            <span
+                              className="sd-group-pickup-dot h-2 w-2 shrink-0 rounded-full bg-destructive"
+                              role="img"
+                              aria-label="Holds New or Open tickets"
+                              title="Holds New or Open tickets"
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>

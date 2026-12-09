@@ -1,5 +1,6 @@
 import { request } from "@/lib/http";
 import type { UiTheme } from "@/lib/theme";
+import type { TicketGroupPreference } from "@/lib/ticketGroupCollapse";
 
 // ---- View Access Admin (direct assignment) ----
 
@@ -75,6 +76,11 @@ export const preferencesApi = {
     request<NotificationMailPreferences>("GET", "/api/preferences/notification-mail"),
   setNotificationMail: (change: Partial<NotificationMailPreferences>) =>
     request<void>("PUT", "/api/preferences/notification-mail", change),
+  /// Profile → Ticket list groups: start state of the list's group bars.
+  getTicketGroups: () =>
+    request<TicketGroupPreference>("GET", "/api/preferences/ticket-groups"),
+  setTicketGroups: (pref: TicketGroupPreference) =>
+    request<TicketGroupPreference>("PUT", "/api/preferences/ticket-groups", pref),
 };
 export type NotificationMailPreferences = { tags: boolean; replies: boolean; likes: boolean };
 export type PinnedFeaturesPreference = { paths: string[] };

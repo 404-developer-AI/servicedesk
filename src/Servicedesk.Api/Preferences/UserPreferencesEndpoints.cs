@@ -283,6 +283,7 @@ public static class UserPreferencesEndpoints
             return Results.NoContent();
         }).WithName("UpdateNotificationMailPreferences");
 
+        app.MapTicketGroupPreferenceEndpoints();
         return app;
     }
 
