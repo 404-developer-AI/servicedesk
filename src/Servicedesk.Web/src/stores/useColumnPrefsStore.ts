@@ -74,8 +74,13 @@ export const useColumnPrefsStore = create<ColumnPrefsState>()((set, get) => ({
   },
 
   loadFromServer: async (viewId?: string) => {
+    // A load for a view the agent already left must not land: the ticket list
+    // waits for `loaded` + the matching `activeViewId`, and a late answer for
+    // the previous view would otherwise set the wrong columns.
+    const stale = () => get().activeViewId !== (viewId ?? null);
     try {
       const pref = await preferencesApi.getColumns(viewId);
+      if (stale()) return;
       const cols = pref.columns.split(",").map((c) => c.trim()).filter(Boolean);
       set({
         visibleColumns: cols.length > 0 ? cols : [...FALLBACK_COLUMNS],
@@ -85,14 +90,16 @@ export const useColumnPrefsStore = create<ColumnPrefsState>()((set, get) => ({
         locked: pref.locked === true,
       });
     } catch {
-      set({ loaded: true });
+      if (!stale()) set({ loaded: true });
     }
   },
 
   setActiveView: (viewId: string | null) => {
-    const current = get().activeViewId;
-    if (current === viewId) return;
-    set({ activeViewId: viewId, loaded: false });
+    const next = viewId ?? null;
+    // Also (re)load while not loaded yet — e.g. signed in after the app booted,
+    // when bootstrap had nothing to load: the ticket list waits for `loaded`.
+    if (get().activeViewId === next && get().loaded) return;
+    set({ activeViewId: next, loaded: false });
     get().loadFromServer(viewId ?? undefined);
   },
 }));

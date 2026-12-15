@@ -12,7 +12,6 @@ import { OTHER_TAB, countReadyByTab, filterByTab } from "@/lib/viewTabs";
 import { useTicketOverlayStore } from "@/stores/useTicketOverlayStore";
 import { useAuth } from "@/auth/authStore";
 import { useServerNowMs } from "@/hooks/useServerTime";
-import { toast } from "sonner";
 import { BulkActionDialog } from "./components/BulkActionDialog";
 import { BulkSelectionBar } from "./components/BulkSelectionBar";
 import { useTicketBulkSelection } from "./components/useTicketBulkSelection";
@@ -24,6 +23,7 @@ import { settingsApi } from "@/lib/settings-api";
 import { taxonomyApi } from "@/lib/taxonomy-api";
 import { useColumnPrefsStore } from "@/stores/useColumnPrefsStore";
 import { useTicketListRealtime } from "@/hooks/useTicketRealtime";
+import { useTabLeaveNotice } from "./hooks/useTabLeaveNotice";
 import { rowMatchesColumns, searchableColumns, searchTokens } from "@/lib/ticketColumns";
 import { ViewSearchBar } from "./components/ViewSearchBar";
 import { SearchHighlightContext } from "./components/searchHighlightContext";
@@ -146,6 +146,10 @@ export function TicketListPage() {
   // it is visible (or sorted on), so the flag is part of the query.
   const visibleColumns = useColumnPrefsStore((s) => s.visibleColumns);
   const includeTimeLogged = visibleColumns.includes("timeLogged");
+  // The list waits for this view's column layout: starting with the previous
+  // view's columns and switching `includeTimeLogged` afterwards fetched the
+  // list twice and emptied it for a moment.
+  const columnsReady = useColumnPrefsStore((s) => s.loaded && s.activeViewId === viewId);
   const baseQuery = React.useMemo<TicketListQuery>(
     () => ({ ...viewListQuery(filters, displayConfig), includeTimeLogged }),
     [filters, displayConfig, includeTimeLogged],
@@ -158,7 +162,7 @@ export function TicketListPage() {
     queryKey: ["tickets", filters, displayConfig, includeTimeLogged],
     queryFn: () => ticketApi.list(baseQuery),
     staleTime: 30_000,
-    enabled: viewApplied,
+    enabled: viewApplied && columnsReady,
   });
 
   const truncated = !!data?.nextCursor || data?.nextOffset != null;
@@ -233,7 +237,7 @@ export function TicketListPage() {
         qFields: searchMode === "columns" ? searchCols : undefined,
       }),
     staleTime: 30_000,
-    enabled: useServerSearch && serverTermReady,
+    enabled: useServerSearch && serverTermReady && columnsReady,
     placeholderData: (prev) => prev,
   });
   const searchTruncated =
@@ -245,7 +249,7 @@ export function TicketListPage() {
     [searchActive, searchMode, term],
   );
 
-  const isLoading = ticketsLoading || (!!viewId && !viewApplied);
+  const isLoading = ticketsLoading || (!!viewId && !viewApplied) || !columnsReady;
   const allItems: TicketListItem[] = React.useMemo(() => data?.items ?? [], [data]);
 
   // ---- v0.1.61 — tabs by category ----
@@ -281,23 +285,14 @@ export function TicketListPage() {
     [tabsOn, allItems, tabCategoryIds, nowMs],
   );
 
-  // A ticket that leaves the open tab (planned, moved) disappears live with a
-  // short notice, so the agent knows where it went.
-  const tabIdsRef = React.useRef<{ tab: string; ids: Map<string, number> } | null>(null);
-  React.useEffect(() => {
-    if (!tabsOn) { tabIdsRef.current = null; return; }
-    const inTab = filterByTab(allItems, tab, tabCategoryIds);
-    const prev = tabIdsRef.current;
-    if (prev && prev.tab === tab) {
-      for (const [id, number] of prev.ids) {
-        if (inTab.some((t) => t.id === id)) continue;
-        const moved = allItems.find((t) => t.id === id);
-        const where = moved?.categoryId ? categories?.find((c) => c.id === moved.categoryId)?.name : null;
-        toast(`#${number} left this tab${where ? ` — now in ${where}` : ""}`);
-      }
-    }
-    tabIdsRef.current = { tab, ids: new Map(inTab.map((t) => [t.id, t.number])) };
-  }, [tabsOn, allItems, tab, tabCategoryIds, categories]);
+  useTabLeaveNotice({
+    enabled: tabsOn,
+    listKey: JSON.stringify([viewId, filters, displayConfig, includeTimeLogged]),
+    items: data?.items,
+    tab,
+    tabCategoryIds,
+    categories,
+  });
 
   function handleRowClick(id: string) {
     // In a locked tab back office works in the overlay (same as the list).

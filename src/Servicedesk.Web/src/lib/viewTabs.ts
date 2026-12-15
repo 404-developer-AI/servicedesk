@@ -40,6 +40,19 @@ export function countReadyByTab(
   return counts;
 }
 
+/// What the open tab held at one loaded result: `listKey` identifies the list
+/// query (view, filters, display config, columns), `ids` maps ticket id → number.
+export type TabSnapshot = { listKey: string; tab: string; ids: ReadonlyMap<string, number> };
+
+/// Ids of tickets that left the open tab between two loaded results of the same
+/// list. A different list query (view switch, column change, re-applied view)
+/// or another tab is never "leaving": the whole list changed, so nothing is
+/// reported.
+export function ticketsLeftTab(prev: TabSnapshot | null, next: TabSnapshot): string[] {
+  if (!prev || prev.listKey !== next.listKey || prev.tab !== next.tab) return [];
+  return [...prev.ids.keys()].filter((id) => !next.ids.has(id));
+}
+
 export function filterByTab<T extends Pick<TicketListItem, "categoryId">>(
   items: readonly T[], tab: string, tabCategoryIds: readonly string[],
 ): T[] {

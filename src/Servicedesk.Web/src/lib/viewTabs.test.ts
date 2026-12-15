@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OTHER_TAB, countReadyByTab, filterByTab, isReadyWork, tabOf } from "./viewTabs";
+import { OTHER_TAB, countReadyByTab, filterByTab, isReadyWork, tabOf, ticketsLeftTab } from "./viewTabs";
 
 const PLAN = "cat-plan";
 const FINISH = "cat-finish";
@@ -35,5 +35,26 @@ describe("view tabs", () => {
     expect(countReadyByTab(items, [PLAN, FINISH], NOW)).toEqual({ [OTHER_TAB]: 1, [PLAN]: 1, [FINISH]: 0 });
     expect(filterByTab(items, PLAN, [PLAN, FINISH])).toHaveLength(2);
     expect(filterByTab(items, OTHER_TAB, [PLAN, FINISH])).toHaveLength(2);
+  });
+
+  describe("tickets that left the tab", () => {
+    const snap = (ids: string[], listKey = "view-a", tab = OTHER_TAB) =>
+      ({ listKey, tab, ids: new Map(ids.map((id, i) => [id, 1000 + i])) });
+
+    it("reports a ticket that is gone from the same list and tab", () => {
+      expect(ticketsLeftTab(snap(["a", "b", "c"]), snap(["a", "c"]))).toEqual(["b"]);
+    });
+
+    it("reports nothing on the first load", () => {
+      expect(ticketsLeftTab(null, snap(["a"]))).toEqual([]);
+    });
+
+    it("reports nothing when the list query changed (view switch, column change)", () => {
+      expect(ticketsLeftTab(snap(["a", "b"], "view-a"), snap([], "view-b"))).toEqual([]);
+    });
+
+    it("reports nothing when the agent switched tab", () => {
+      expect(ticketsLeftTab(snap(["a", "b"], "view-a", OTHER_TAB), snap([], "view-a", PLAN))).toEqual([]);
+    });
   });
 });
