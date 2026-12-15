@@ -137,6 +137,7 @@ public interface ITicketRepository
         Guid sourceTicketId,
         long sourceMailEventId,
         string newSubject,
+        Guid queueId,
         Guid actorUserId,
         string? overrideBodyHtml,
         string? overrideBodyText,
@@ -272,6 +273,7 @@ public enum SplitFailureReason
     MailEventNotFound,
     NotAMailEvent,
     DefaultsMissing,
+    QueueNotFound,
 }
 
 public sealed record SplitResult(

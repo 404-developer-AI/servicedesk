@@ -364,7 +364,9 @@ public static partial class TicketEndpoints
         }).WithName("GetLinkedTicketPresetPrefill");
 
         // v0.0.23 ticket split endpoint. Splits a multi-question mail off into
-        // a fresh ticket with system defaults for queue/priority/status. The
+        // a fresh ticket in the queue the agent picks (no preselected default;
+        // the agent needs access to it) with system defaults for
+        // priority/status. The
         // source ticket gains a "Split into #X" SystemNote; the new ticket
         // gains a "Split from #Y" SystemNote and a `split_from_ticket_id`
         // pointer. Permissions: agent + queue access on source. Admins bypass.
@@ -378,12 +380,16 @@ public static partial class TicketEndpoints
                 return Results.BadRequest(new { error = "sourceMailEventId is required." });
             if (string.IsNullOrWhiteSpace(req.NewSubject))
                 return Results.BadRequest(new { error = "newSubject is required." });
+            if (req.QueueId == Guid.Empty)
+                return Results.BadRequest(new { error = "queueId is required.", code = "queue_required" });
 
             var userId = ActorContext.GetUserId(http);
             var userRole = ActorContext.GetRole(http.User);
 
             var source = await tickets.GetAccessibleDetailAsync(queueAccess, userId, userRole, id, ct);
             if (source is null) return Results.NotFound();
+            if (!await queueAccess.HasQueueAccessAsync(userId, userRole, req.QueueId, ct))
+                return Results.Json(new { error = "You do not have access to this queue." }, statusCode: 403);
 
             // Run the timeline enricher so the chosen MailReceived event's
             // `body_html` has its `cid:` references rewritten to absolute
@@ -398,6 +404,7 @@ public static partial class TicketEndpoints
                 sourceTicketId: id,
                 sourceMailEventId: req.SourceMailEventId,
                 newSubject: req.NewSubject.Trim(),
+                queueId: req.QueueId,
                 actorUserId: userId,
                 overrideBodyHtml: sourceEvent?.BodyHtml,
                 overrideBodyText: sourceEvent?.BodyText,
@@ -425,8 +432,13 @@ public static partial class TicketEndpoints
                     }),
                     SplitFailureReason.DefaultsMissing => Results.Conflict(new
                     {
-                        error = "Cannot split: no default queue, priority, or status is configured.",
+                        error = "Cannot split: no default priority or status is configured.",
                         code = "defaults_missing",
+                    }),
+                    SplitFailureReason.QueueNotFound => Results.BadRequest(new
+                    {
+                        error = "Choose an active queue for the new ticket.",
+                        code = "queue_not_found",
                     }),
                     _ => Results.NotFound(),
                 };
@@ -446,6 +458,7 @@ public static partial class TicketEndpoints
                     newTicketNumber = result.NewTicketNumber,
                     sourceMailEventId = req.SourceMailEventId,
                     sourceNumber = result.SourceNumber,
+                    queueId = req.QueueId,
                 }));
 
             // Source ticket gains a SystemNote (so cache must invalidate);

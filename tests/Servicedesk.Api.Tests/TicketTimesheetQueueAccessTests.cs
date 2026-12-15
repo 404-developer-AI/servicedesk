@@ -218,7 +218,7 @@ public sealed class TicketTimesheetQueueAccessTests : IClassFixture<SharedHostFi
             => throw new NotImplementedException();
         public Task<MergeResult?> MergeAsync(Guid sourceTicketId, Guid targetTicketId, Guid actorUserId, bool acknowledgedCrossCustomer, CancellationToken ct)
             => throw new NotImplementedException();
-        public Task<SplitResult?> SplitAsync(Guid sourceTicketId, long sourceMailEventId, string newSubject, Guid actorUserId, string? overrideBodyHtml, string? overrideBodyText, CancellationToken ct)
+        public Task<SplitResult?> SplitAsync(Guid sourceTicketId, long sourceMailEventId, string newSubject, Guid queueId, Guid actorUserId, string? overrideBodyHtml, string? overrideBodyText, CancellationToken ct)
             => throw new NotImplementedException();
         public Task<LinkParentResult> LinkParentAsync(Guid ticketId, Guid parentTicketId, Guid actorUserId, CancellationToken ct)
             => throw new NotImplementedException();

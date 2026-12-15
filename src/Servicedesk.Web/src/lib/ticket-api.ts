@@ -1,4 +1,5 @@
 import { ApiError, request } from "@/lib/http";
+import type { SplitTicketRequest, SplitTicketResponse } from "@/lib/ticket-split-types";
 
 // One ApiError class for the whole app (lib/http.ts). Re-exported for
 // existing importers.
@@ -349,17 +350,6 @@ export type MergeTicketResponse = {
 export type MergeTicketRequest = {
   targetTicketId: string;
   acknowledgedCrossCustomer: boolean;
-};
-
-export type SplitTicketRequest = {
-  sourceMailEventId: number;
-  newSubject: string;
-};
-
-export type SplitTicketResponse = {
-  newTicketId: string;
-  newTicketNumber: number;
-  sourceNumber: number;
 };
 
 export type CreateTicketResponse = {

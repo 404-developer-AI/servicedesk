@@ -15,6 +15,7 @@ public sealed partial class TicketRepository
         Guid sourceTicketId,
         long sourceMailEventId,
         string newSubject,
+        Guid queueId,
         Guid actorUserId,
         string? overrideBodyHtml,
         string? overrideBodyText,
@@ -75,27 +76,38 @@ public sealed partial class TicketRepository
         }
 
         // Resolve system defaults for the new ticket. Priority + status carry
-        // is_default; queue does not, so we fall back to the lowest-sort active
-        // queue. All three must exist for the new ticket to be valid.
+        // is_default; the queue is the agent's choice (the endpoint checked
+        // access). The status follows the chosen queue's allowed list like
+        // every other queue change: outside it → the queue's default status.
         var defaultStatusId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT id FROM statuses WHERE is_default = TRUE AND is_active = TRUE LIMIT 1",
             transaction: tx, cancellationToken: ct));
         var defaultPriorityId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT id FROM priorities WHERE is_default = TRUE AND is_active = TRUE LIMIT 1",
             transaction: tx, cancellationToken: ct));
-        var defaultQueueId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT id FROM queues WHERE is_active = TRUE ORDER BY sort_order, name LIMIT 1",
-            transaction: tx, cancellationToken: ct));
-        if (defaultStatusId is null || defaultPriorityId is null || defaultQueueId is null)
+        if (defaultStatusId is null || defaultPriorityId is null)
         {
             await tx.RollbackAsync(ct);
             return new SplitResult(false, null, null, source.Number, SplitFailureReason.DefaultsMissing);
         }
+        var statusId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT CASE
+                     WHEN cardinality(allowed_status_ids) = 0 OR @defaultStatusId = ANY(allowed_status_ids)
+                       THEN @defaultStatusId
+                     ELSE COALESCE(default_status_id, @defaultStatusId)
+                   END
+            FROM queues WHERE id = @queueId AND is_active = TRUE
+            """, new { queueId, defaultStatusId }, tx, cancellationToken: ct));
+        if (statusId is null)
+        {
+            await tx.RollbackAsync(ct);
+            return new SplitResult(false, null, null, source.Number, SplitFailureReason.QueueNotFound);
+        }
 
         // Create the new ticket. Requester + company + ticket type carry over
         // from the source (the email came from the same person on the same kind
-        // of ticket), but queue/priority/status are system defaults so the agent
-        // can re-triage explicitly. Source field 'Split' marks the intake
+        // of ticket); the queue is the agent's choice and priority/status are
+        // system defaults so the agent can re-triage explicitly. Source field 'Split' marks the intake
         // channel for reporting.
         const string insertTicketSql = """
             INSERT INTO tickets (subject, requester_contact_id, queue_id,
@@ -113,8 +125,8 @@ public sealed partial class TicketRepository
             {
                 Subject = newSubject,
                 source.RequesterContactId,
-                QueueId = defaultQueueId.Value,
-                StatusId = defaultStatusId.Value,
+                QueueId = queueId,
+                StatusId = statusId.Value,
                 PriorityId = defaultPriorityId.Value,
                 source.TicketTypeId,
                 source.CompanyId,

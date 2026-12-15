@@ -732,7 +732,7 @@ public sealed partial class OutboundMailServiceTests
             => Task.FromResult<IReadOnlyList<TicketPickerHit>>(Array.Empty<TicketPickerHit>());
         public Task<MergeResult?> MergeAsync(Guid s, Guid t, Guid a, bool ack, CancellationToken ct)
             => Task.FromResult<MergeResult?>(null);
-        public Task<SplitResult?> SplitAsync(Guid s, long e, string subj, Guid a, string? oh, string? ot, CancellationToken ct)
+        public Task<SplitResult?> SplitAsync(Guid s, long e, string subj, Guid q, Guid a, string? oh, string? ot, CancellationToken ct)
             => Task.FromResult<SplitResult?>(null);
         public Task<TicketDetailRelations?> GetDetailRelationsAsync(Guid t, CancellationToken ct)
             => Task.FromResult<TicketDetailRelations?>(null);

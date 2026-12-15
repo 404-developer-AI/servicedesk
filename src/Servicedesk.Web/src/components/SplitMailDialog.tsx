@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TaxonomySelect } from "@/components/TaxonomySelect";
 import { ApiError, ticketApi } from "@/lib/ticket-api";
+import { agentQueueApi } from "@/lib/queue-access-api";
 
 type Props = {
   open: boolean;
@@ -24,9 +26,11 @@ type Props = {
 };
 
 /// v0.0.23: lifts a single received-mail off the current ticket into a brand
-/// new ticket. Queue/priority/status default to the system defaults — the
-/// agent fills only the title. The new ticket inherits the requester and
-/// company from the source so threading and access stay consistent.
+/// new ticket. The agent fills the title and picks the queue — it starts
+/// empty on purpose (no preselected default) and lists only the queues the
+/// agent can access; the server checks access again. Priority/status default
+/// to the system defaults. The new ticket inherits the requester and company
+/// from the source so threading and access stay consistent.
 export function SplitMailDialog({
   open,
   sourceTicketId,
@@ -37,10 +41,22 @@ export function SplitMailDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [subject, setSubject] = React.useState("");
+  const [queueId, setQueueId] = React.useState("");
+
+  const { data: queues } = useQuery({
+    queryKey: ["accessible-queues"],
+    queryFn: agentQueueApi.list,
+    staleTime: 60_000,
+    enabled: open,
+  });
+  const queueOptions = (queues ?? [])
+    .filter((q) => q.isActive)
+    .map((q) => ({ id: q.id, name: q.name, color: q.color }));
 
   React.useEffect(() => {
     if (open) {
       setSubject("");
+      setQueueId("");
     }
   }, [open]);
 
@@ -49,6 +65,7 @@ export function SplitMailDialog({
       ticketApi.split(sourceTicketId, {
         sourceMailEventId,
         newSubject: subject.trim(),
+        queueId,
       }),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ["ticket", sourceTicketId] });
@@ -71,7 +88,7 @@ export function SplitMailDialog({
     },
   });
 
-  const canSubmit = subject.trim().length > 0 && !splitMutation.isPending;
+  const canSubmit = subject.trim().length > 0 && queueId !== "" && !splitMutation.isPending;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !splitMutation.isPending && onClose()}>
@@ -96,9 +113,9 @@ export function SplitMailDialog({
               {mailSubject ?? "(no subject)"}
             </div>
             <div className="text-xs text-muted-foreground/70 mt-1">
-              The new ticket will use the same requester and company. Queue,
-              priority, and status default to the system defaults so you can
-              re-triage explicitly.
+              The new ticket will use the same requester and company. Priority
+              and status default to the system defaults so you can re-triage
+              explicitly.
             </div>
           </div>
 
@@ -121,6 +138,17 @@ export function SplitMailDialog({
                   splitMutation.mutate();
                 }
               }}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-foreground/80">Queue</span>
+            <TaxonomySelect
+              value={queueId}
+              onChange={setQueueId}
+              options={queueOptions}
+              placeholder="Select queue…"
+              disabled={queues === undefined}
             />
           </div>
         </div>

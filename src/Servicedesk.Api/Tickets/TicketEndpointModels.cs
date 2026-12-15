@@ -237,10 +237,12 @@ public static partial class TicketEndpoints
 
     /// v0.0.23: payload for splitting a single received-mail off this ticket
     /// into a brand-new ticket with the same requester and system defaults
-    /// for queue/priority/status. The agent fills the title manually.
+    /// for priority/status. The agent fills the title and picks the queue
+    /// (no preselected default — it must be a queue they can access).
     public sealed record SplitTicketRequest(
         long SourceMailEventId,
-        string NewSubject);
+        string NewSubject,
+        Guid QueueId);
 
     /// v0.0.9: per-company alert surfaced next to a ticket. Non-null only
     /// when the requester's contact is linked to an active company. The
