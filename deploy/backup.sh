@@ -21,7 +21,7 @@
 # Usage:
 #   sudo /opt/servicedesk/deploy/backup.sh              # default root
 #   sudo BACKUP_ROOT=/mnt/nas/sd bash backup.sh         # custom root
-#   sudo BACKUP_RETAIN=30 backup.sh                     # keep newest 30 (default 14, 0 = never prune)
+#   sudo BACKUP_RETAIN=30 backup.sh                     # keep newest 30 (default 5, 0 = never prune)
 #   sudo BACKUP_MIN_FREE_PERCENT=15 backup.sh           # keep 15 % of the disk free (default 10)
 #
 # Before writing anything it checks the target disk has room for the dump
@@ -40,7 +40,7 @@ readonly INSTALL_DIR_DEFAULT="/opt/servicedesk"
 
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/servicedesk}"
 INSTALL_DIR="${INSTALL_DIR:-$INSTALL_DIR_DEFAULT}"
-BACKUP_RETAIN="${BACKUP_RETAIN:-14}"
+BACKUP_RETAIN="${BACKUP_RETAIN:-5}"
 BACKUP_MIN_FREE_PERCENT="${BACKUP_MIN_FREE_PERCENT:-10}"
 
 # Glob matching the timestamp directory names this script creates.

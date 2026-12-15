@@ -48,7 +48,7 @@ Hardlinks only work within one filesystem. If the backup root is on a filesystem
 
 ### Rotation
 
-`backup.sh` keeps the newest `BACKUP_RETAIN` backups (default `14`) and removes older ones after the new backup has completed successfully. Only directories named like the backups it creates (`YYYY-MM-DDThh-mm-ssZ`) are ever removed, and the backup just created is never removed. Set `BACKUP_RETAIN=0` to disable pruning. Removing an old backup is safe for later ones: a hardlinked file survives as long as any backup still references it.
+`backup.sh` keeps the newest `BACKUP_RETAIN` backups (default `5`) and removes older ones after the new backup has completed successfully. Only directories named like the backups it creates (`YYYY-MM-DDThh-mm-ssZ`) are ever removed, and the backup just created is never removed. Set `BACKUP_RETAIN=0` to disable pruning. Removing an old backup is safe for later ones: a hardlinked file survives as long as any backup still references it.
 
 ```bash
 sudo BACKUP_RETAIN=30 /opt/servicedesk/deploy/backup.sh

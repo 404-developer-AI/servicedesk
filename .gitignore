@@ -181,3 +181,6 @@ manual-logs/
 # Internal user guides + their KB import packages — local/dev only,
 # never committed or deployed (may show real customer data).
 docs/handleidingen/
+
+# Local-only internal notes (Dutch working lists from other projects).
+docs/servicedesk-wijzigingen.md
