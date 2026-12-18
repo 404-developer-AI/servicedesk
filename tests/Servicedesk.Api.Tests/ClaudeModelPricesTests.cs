@@ -38,6 +38,7 @@ public sealed class ClaudeModelPricesTests
     [InlineData(SettingKeys.Claude.SummaryModel)]
     [InlineData(SettingKeys.Claude.StatusModel)]
     [InlineData(SettingKeys.Claude.KbChatModel)]
+    [InlineData(SettingKeys.Marketing.AiModel)]
     public void Every_default_model_has_a_default_price(string modelKey)
     {
         string Default(string key) => SettingDefaults.All.Single(d => d.Key == key).Value;

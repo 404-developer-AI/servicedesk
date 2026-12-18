@@ -24,6 +24,7 @@ import {
   CalendarPlus,
   CalendarSync,
   Megaphone,
+  Mails,
   Building2,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -71,6 +72,12 @@ const FLAG_GROUPS: Group[] = [
         label: "Campaigns",
         icon: Megaphone,
         description: "May mail many tickets at once (one mail per ticket) and follow up the answers.",
+      },
+      {
+        key: "marketingEnabled",
+        label: "Marketing",
+        icon: Mails,
+        description: "May manage the separate marketing address list: import, tags, segments and unsubscribes.",
       },
     ],
   },

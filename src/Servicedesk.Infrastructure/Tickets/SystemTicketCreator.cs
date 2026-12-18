@@ -1,6 +1,7 @@
 using Servicedesk.Domain.Tickets;
 using Servicedesk.Infrastructure.Audit;
 using Servicedesk.Infrastructure.Auth;
+using Servicedesk.Infrastructure.Mail.Ingest;
 using Servicedesk.Infrastructure.Persistence.Taxonomy;
 using Servicedesk.Infrastructure.Persistence.Tickets;
 using Servicedesk.Infrastructure.Realtime;
@@ -12,7 +13,8 @@ namespace Servicedesk.Infrastructure.Tickets;
 /// A ticket the server opens by itself. Optional fields fall back to the
 /// install defaults (<see cref="TicketDefaults"/>); a status outside the
 /// queue's allowed list or a Pending status (it needs a date) falls back too,
-/// and an assignee that cannot take tickets is dropped.
+/// and an assignee that cannot take tickets is dropped. With a
+/// CompanyResolution the company was found by the mail rules, not chosen.
 public sealed record NewSystemTicket(
     string Subject,
     string BodyHtml,
@@ -24,7 +26,8 @@ public sealed record NewSystemTicket(
     Guid? CategoryId = null,
     Guid? AssigneeUserId = null,
     Guid? TicketTypeId = null,
-    InitialTicketNote? InitialNote = null);
+    InitialTicketNote? InitialNote = null,
+    CompanyResolution? CompanyResolution = null);
 
 public interface ISystemTicketCreator
 {
@@ -90,8 +93,8 @@ public sealed class SystemTicketCreator : ISystemTicketCreator
             AssigneeUserId: assignee,
             Source: TicketSource.System.ToString(),
             CompanyId: input.CompanyId,
-            AwaitingCompanyAssignment: false,
-            CompanyResolvedVia: input.CompanyId is null ? "unresolved" : "manual",
+            AwaitingCompanyAssignment: input.CompanyResolution?.Awaiting ?? false,
+            CompanyResolvedVia: input.CompanyResolution is { } found ? found.ResolvedVia : input.CompanyId is null ? "unresolved" : "manual",
             TicketTypeId: input.TicketTypeId,
             InitialNote: input.InitialNote), ct);
 

@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { settingsApi, type SettingEntry } from "@/lib/settings-api";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueueSettingRow } from "@/components/settings/QueueSettingRow";
 import { SettingField } from "@/components/settings/SettingField";
+import { TextAreaSettingField } from "@/components/settings/TextAreaSettingField";
 
 /// Collapsed-by-default glass card that lazily loads one settings category
 /// and renders an ordered subset of its keys through SettingField.
@@ -24,7 +26,9 @@ export function CollapsibleSettingsCard({
   description: string;
   /// Settings category passed to `settingsApi.list` (also the query key).
   category: string;
-  keys: ReadonlyArray<{ key: string; label: string }>;
+  /// `rows` shows a longer text (which may be empty) as a text area; `queue`
+  /// shows a choice of queues, with this text for "none".
+  keys: ReadonlyArray<{ key: string; label: string; rows?: number; queue?: string }>;
   iconClassName?: string;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -67,9 +71,11 @@ export function CollapsibleSettingsCard({
             <p className="text-sm text-muted-foreground">Failed to load settings.</p>
           ) : (
             <div className="flex flex-col">
-              {keys.map(({ key, label }) => {
+              {keys.map(({ key, label, rows, queue }) => {
                 const entry = entriesByKey.get(key);
                 if (!entry) return null;
+                if (queue) return <QueueSettingRow key={key} entry={entry} label={label} hint={entry.description} emptyLabel={queue} invalidate={[queryKey]} />;
+                if (rows) return <TextAreaSettingField key={key} entry={entry} queryKey={queryKey} label={label} hint={entry.description} rows={rows} allowEmpty />;
                 return <SettingField key={key} entry={entry} queryKey={queryKey} label={label} />;
               })}
             </div>

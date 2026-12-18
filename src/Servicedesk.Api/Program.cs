@@ -365,7 +365,7 @@ builder.Services.AddRateLimiter(options =>
         // chars keeps the key short without collapsing distinct tokens.
         var path = ctx.Request.Path.Value ?? string.Empty;
         string tokenPart = "-";
-        const string prefix = "/api/intake-forms/";
+        var prefix = Servicedesk.Api.Marketing.MarketingLinkEndpoints.PublicPrefixes.FirstOrDefault(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ?? "/api/intake-forms/";
         if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             var rest = path[prefix.Length..];
@@ -789,7 +789,7 @@ app.MapChecklistTemplateEndpoints();
 app.MapFormTemplateEndpoints();
 app.MapTicketFormEndpoints();
 app.MapBackofficeFormEndpoints();
-app.MapCampaignEndpoints();
+Servicedesk.Api.Marketing.MarketingEndpoints.MapMarketingEndpoints(app.MapCampaignEndpoints());
 Servicedesk.Api.Calendar.CalendarEndpoints.MapCalendarEndpoints(app);
 app.MapTagGroupEndpoints();
 app.MapNoteThreadEndpoints();

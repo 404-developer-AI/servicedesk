@@ -204,6 +204,9 @@ function isPublicPath(path: string): boolean {
   if (path.startsWith("/surveys/")) return true;
   if (path.startsWith("/kb/public/")) return true;
   if (path.startsWith("/campaign-answer/")) return true;
+  if (path.startsWith("/mail-preferences/")) return true;
+  if (path.startsWith("/mail-ticket/")) return true;
+  if (path.startsWith("/subscribe/")) return true;
   return false;
 }
 
@@ -226,6 +229,9 @@ function isBareRoute(path: string): boolean {
   if (path.startsWith("/surveys/")) return true;
   if (path.startsWith("/kb/public/")) return true;
   if (path.startsWith("/campaign-answer/")) return true;
+  if (path.startsWith("/mail-preferences/")) return true;
+  if (path.startsWith("/mail-ticket/")) return true;
+  if (path.startsWith("/subscribe/")) return true;
   return false;
 }
 
@@ -658,6 +664,35 @@ const schedulesRoute = createRoute({
     if (!authedUser()?.calendarSchedulesEnabled) throw redirect({ to: "/" });
   },
   component: lazyRouteComponent(() => import("@/pages/schedules/SchedulesPage"), "SchedulesPage"),
+});
+// Marketing — the separate address list. Agent + Admin plus the per-user
+// `marketing_enabled` flag; every /api/marketing endpoint re-checks it.
+const marketingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/marketing",
+  beforeLoad: (args) => {
+    authGate(["Agent", "Admin"])(args);
+    if (!authedUser()?.marketingEnabled) throw redirect({ to: "/" });
+  },
+  component: lazyRouteComponent(() => import("@/pages/marketing/MarketingPage"), "MarketingPage"),
+});
+const marketingTemplateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/marketing/templates/$templateId",
+  beforeLoad: (args) => {
+    authGate(["Agent", "Admin"])(args);
+    if (!authedUser()?.marketingEnabled) throw redirect({ to: "/" });
+  },
+  component: lazyRouteComponent(() => import("@/pages/marketing/MarketingTemplatePage"), "MarketingTemplatePage"),
+});
+const marketingMailingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/marketing/mailings/$mailingId",
+  beforeLoad: (args) => {
+    authGate(["Agent", "Admin"])(args);
+    if (!authedUser()?.marketingEnabled) throw redirect({ to: "/" });
+  },
+  component: lazyRouteComponent(() => import("@/pages/marketing/MarketingMailingPage"), "MarketingMailingPage"),
 });
 const campaignDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -1156,6 +1191,32 @@ const publicCampaignAnswerRoute = createRoute({
   component: lazyRouteComponent(() => import("@/pages/campaigns/PublicCampaignAnswerRoute"), "PublicCampaignAnswerRoute"),
 });
 
+// Public mail preferences (unsubscribe) link of a marketing mail.
+const publicMailPreferencesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/mail-preferences/$token",
+  component: lazyRouteComponent(() => import("@/pages/marketing/PublicMailPreferencesRoute"), "PublicMailPreferencesRoute"),
+});
+
+// The page behind a ticket button in a marketing mail.
+const publicMailTicketRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/mail-ticket/$token/$blockId",
+  component: lazyRouteComponent(() => import("@/pages/marketing/PublicMailTicketRoute"), "PublicMailTicketRoute"),
+});
+
+// The public sign-up form of Marketing, and the link in its confirmation mail.
+const publicSubscribeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/subscribe/$formId",
+  component: lazyRouteComponent(() => import("@/pages/marketing/PublicSubscribeRoute"), "PublicSubscribeRoute"),
+});
+const publicSubscribeConfirmRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/subscribe/confirm/$token",
+  component: lazyRouteComponent(() => import("@/pages/marketing/PublicSubscribeRoute"), "PublicSubscribeConfirmRoute"),
+});
+
 // v0.0.38 — public survey link. Same bare-shell semantics as intake.
 const publicSurveyRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -1303,6 +1364,13 @@ const routeTree = rootRoute.addChildren([
   orderManagementRoute,
   campaignsRoute,
   campaignDetailRoute,
+  marketingRoute,
+  marketingTemplateRoute,
+  marketingMailingRoute,
+  publicMailPreferencesRoute,
+  publicMailTicketRoute,
+  publicSubscribeRoute,
+  publicSubscribeConfirmRoute,
   maintenanceRoute,
   schedulesRoute,
   publicCampaignAnswerRoute,

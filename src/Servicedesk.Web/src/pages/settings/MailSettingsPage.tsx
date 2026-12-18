@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SettingField } from "@/components/settings/SettingField";
 import { GraphSection } from "./GraphSection";
 import { InboundMailboxesSection } from "./InboundMailboxesSection";
+import { MarketingSettingsSection } from "./MarketingSettingsSection";
 import { findEntry } from "@/components/settings/settingEntries";
 
 const MAIL_QUERY_KEY = ["settings", "list", "Mail"] as const;
@@ -157,6 +158,7 @@ export function MailSettingsPage() {
         <>
         <GraphSection />
         <InboundMailboxesSection />
+        <MarketingSettingsSection />
         {SECTIONS.map((section) => (
           <section
             key={section.title}

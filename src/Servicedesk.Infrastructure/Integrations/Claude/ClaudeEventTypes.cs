@@ -28,6 +28,10 @@ public static class ClaudeEventTypes
     /// asked, and the outcome — not the content).
     public const string KbChatRequested = "integration.claude.kbchat.requested";
 
+    /// AI help in the marketing mail designer (who, which task and the outcome
+    /// — never the content).
+    public const string MarketingRequested = "integration.claude.marketing.requested";
+
     // integration_audit (operational log for Messages API calls)
     public const string ProposalCall = "proposal.call";
 
@@ -36,6 +40,9 @@ public static class ClaudeEventTypes
 
     /// Messages API call made for an in-ticket status update.
     public const string StatusCall = "status.call";
+
+    /// Messages API call made by the marketing mail designer.
+    public const string MarketingCall = "marketing.call";
 
     /// One Messages API round-trip made inside a KB chat turn (a turn may make
     /// several when the model searches).

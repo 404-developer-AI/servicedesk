@@ -75,6 +75,15 @@ public sealed class DoubleSubmitCsrfMiddleware
         // v0.1.67 — the campaign answer link: same model (no session; the
         // 256-bit token hash + the public-page rate limit are the defence).
         "/api/campaign-answers/",
+        // The mail preferences (unsubscribe) link: same model. The one-click
+        // route is called by the mail provider itself (RFC 8058), which can
+        // never send a cookie or a CSRF header.
+        "/api/marketing-preferences/",
+        // The ticket button of a marketing mail: same model.
+        "/api/marketing-links/",
+        // The sign-up form and the link in its confirmation mail: same model.
+        "/api/marketing-forms/",
+        "/api/marketing-signups/",
         // v0.0.54 — the secret-gated timesheet migration surface is called
         // by the standalone migrator with no session and no cookie; the
         // X-Timesheet-Import-Token header (constant-time compared) plus the

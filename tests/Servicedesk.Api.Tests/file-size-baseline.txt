@@ -26,11 +26,10 @@
 989 src/Servicedesk.Infrastructure/Triggers/TriggerValidator.cs
 986 tests/Servicedesk.Api.Tests/OutboundMailServiceTests.cs
 968 src/Servicedesk.Infrastructure/Integrations/Zammad/ZammadDryRunWorker.cs
-966 src/Servicedesk.Infrastructure/DependencyInjection.cs
 966 src/Servicedesk.Web/src/pages/settings/templates/FormTemplatesPanel.tsx
 954 src/Servicedesk.Web/src/pages/settings/TriggersSettingsPage.tsx
+953 src/Servicedesk.Infrastructure/DependencyInjection.cs
 909 src/Servicedesk.Infrastructure/Integrations/Zammad/ZammadKbImportWorker.cs
-905 src/Servicedesk.Web/src/pages/settings/ClaudeIntegrationPage.tsx
 901 src/Servicedesk.Web/src/pages/settings/surveys/SurveyResultsPage.tsx
 892 src/Servicedesk.Api/Program.cs
 880 src/Servicedesk.Api/Surveys/SurveyEndpoints.cs
@@ -49,6 +48,7 @@
 808 src/Servicedesk.Web/src/pages/settings/surveys/SurveyEditorPage.tsx
 807 src/Servicedesk.Web/src/pages/timesheet/TimesheetTabBackoffice.tsx
 805 src/Servicedesk.Infrastructure/Triggers/TriggerService.cs
+805 src/Servicedesk.Web/src/pages/settings/ClaudeIntegrationPage.tsx
 795 src/Servicedesk.Infrastructure/Mail/Outbound/OutboundMailService.cs
 786 src/Servicedesk.Infrastructure/Performance/PerfQueries.cs
 778 src/Servicedesk.Web/src/pages/settings/triggers/ConditionsEditor.tsx
@@ -64,7 +64,6 @@
 695 src/Servicedesk.Web/src/components/dashboard/IntegrationsHealthTile.tsx
 690 src/Servicedesk.Web/src/components/integrations/IncomingCallPopup.tsx
 683 src/Servicedesk.Infrastructure/Health/HealthAggregator.cs
-680 src/Servicedesk.Web/src/pages/settings/PortalSettingsPage.tsx
 677 src/Servicedesk.Web/src/pages/settings/VeeamIntegrationPage.tsx
 673 src/Servicedesk.Api/Insights/InsightsEndpoints.cs
 673 src/Servicedesk.Web/src/pages/settings/KnowledgeBaseSettingsPage.tsx
@@ -76,6 +75,7 @@
 654 src/Servicedesk.Infrastructure/Persistence/Companies/CompanyRepository.cs
 653 src/Servicedesk.Web/src/pages/settings/performance/DatabaseTab.tsx
 650 src/Servicedesk.Infrastructure/Performance/PerfReportBuilder.cs
+645 src/Servicedesk.Web/src/pages/settings/PortalSettingsPage.tsx
 642 tests/Servicedesk.Api.Tests/AdsolutCustomersWriteClientParseTests.cs
 635 src/Servicedesk.Infrastructure/Statistics/StatisticMetricEngine.cs
 633 src/Servicedesk.Infrastructure/Mail/Graph/GraphMailClient.cs
@@ -83,6 +83,5 @@
 632 src/Servicedesk.Web/src/pages/insights/TicketCountReport.tsx
 631 src/Servicedesk.Infrastructure/Auth/UserService.cs
 628 src/Servicedesk.Infrastructure/Integrations/TdSynnex/TdSynnexOrderRepository.cs
-626 src/Servicedesk.Infrastructure/Integrations/Claude/ClaudeAssistService.cs
 617 src/Servicedesk.Web/src/pages/settings/TemplatesSettingsPage.tsx
 610 src/Servicedesk.Infrastructure/Performance/PgInspector.cs

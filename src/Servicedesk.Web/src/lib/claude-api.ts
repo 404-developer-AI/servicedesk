@@ -39,6 +39,8 @@ export type ClaudeUsageAgent = {
   statusCalls: number;
   kbChatSpendMicroEur: number;
   kbChatCalls: number;
+  marketingSpendMicroEur: number;
+  marketingCalls: number;
 };
 
 export type ClaudeUsage = {

@@ -20,6 +20,14 @@ public sealed class LinkTokenCodec
         _protector = dataProtection.CreateProtector(purpose);
     }
 
+    /// A token whose mail is never made again, so no encrypted copy is needed.
+    public static (string Raw, byte[] Hash) MintOnce()
+    {
+        Span<byte> rawBytes = stackalloc byte[32];
+        RandomNumberGenerator.Fill(rawBytes);
+        return (Base64UrlEncode(rawBytes), SHA256.HashData(rawBytes));
+    }
+
     public (string Raw, byte[] Hash, byte[] Cipher) Mint()
     {
         Span<byte> rawBytes = stackalloc byte[32];

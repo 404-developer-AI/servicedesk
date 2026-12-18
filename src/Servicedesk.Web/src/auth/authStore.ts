@@ -52,6 +52,9 @@ export type AuthUser = {
   /// v0.1.67 — per-user opt-in for Campaigns (bulk mail). The API enforces
   /// it; this only drives the UI.
   campaignsEnabled: boolean;
+  /// Per-user opt-in for Marketing (mail to a separate address list). The
+  /// API enforces it; this only drives the UI.
+  marketingEnabled: boolean;
   /// v0.0.59 — per-user opt-in for the Adsolut Orders feature (navbar
   /// overview under Assets, order detail, the ticket "Sync orders" button
   /// and "::" order linking). Surfaces nothing on its own without the

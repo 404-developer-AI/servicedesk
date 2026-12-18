@@ -59,6 +59,7 @@ public static partial class AdminUserEndpoints
                         campaigns_enabled = updated.Row.CampaignsEnabled,
                         customer_hours_enabled = updated.Row.CustomerHoursEnabled,
                         calendar_schedules_enabled = updated.Row.CalendarSchedulesEnabled,
+                        marketing_enabled = updated.Row.MarketingEnabled,
                         calendar_id = updated.Row.CalendarId,
                         calendar_name = updated.Row.CalendarName,
                     },

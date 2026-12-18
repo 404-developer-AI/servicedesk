@@ -72,7 +72,7 @@ public sealed class KbChatAuthorizationTests
 
         public Task<ClaudeApiResult> CreateProposalAsync(
             string systemPrompt, string userText, IReadOnlyList<ClaudeImageInput> images, string auditEventType,
-            string model, string effort, CancellationToken ct)
+            string model, string effort, CancellationToken ct, global::System.Text.Json.Nodes.JsonObject? outputSchema = null)
         {
             Called = true;
             throw new InvalidOperationException("must not be called");

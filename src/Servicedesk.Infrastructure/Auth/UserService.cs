@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace Servicedesk.Infrastructure.Auth;
 
-public interface IUserService
+public partial interface IUserService
 {
     Task<int> CountAsync(CancellationToken ct = default);
 
@@ -210,7 +210,7 @@ public interface IUserService
             OrderManagementEnabled = await GetOrderManagementEnabledAsync(userId, ct),
             CalendarPlanningEnabled = await GetCalendarPlanningEnabledAsync(userId, ct),
             CalendarSchedulesEnabled = await GetCalendarSchedulesEnabledAsync(userId, ct),
-            CampaignsEnabled = await GetCampaignsEnabledAsync(userId, ct),
+            CampaignsEnabled = await GetCampaignsEnabledAsync(userId, ct), MarketingEnabled = await GetMarketingEnabledAsync(userId, ct),
             CustomerHoursEnabled = await GetCustomerHoursEnabledAsync(userId, ct),
         };
     }

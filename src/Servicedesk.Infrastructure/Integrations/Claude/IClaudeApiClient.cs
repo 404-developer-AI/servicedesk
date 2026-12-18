@@ -14,6 +14,8 @@ public interface IClaudeApiClient
     /// (<see cref="ClaudeEventTypes.ProposalCall"/> /
     /// <see cref="ClaudeEventTypes.SummaryCall"/>). <paramref name="model"/>
     /// and <paramref name="effort"/> are resolved per feature by the caller.
+    /// With <paramref name="outputSchema"/> the answer is JSON of that shape
+    /// (structured outputs).
     Task<ClaudeApiResult> CreateProposalAsync(
         string systemPrompt,
         string userText,
@@ -21,7 +23,8 @@ public interface IClaudeApiClient
         string auditEventType,
         string model,
         string effort,
-        CancellationToken ct);
+        CancellationToken ct,
+        JsonObject? outputSchema = null);
 
     /// One round-trip of the KB-chat tool-use loop. The caller appends the
     /// returned assistant content and any tool results to

@@ -2219,13 +2219,14 @@ public sealed class DatabaseBootstrapper : IHostedService
         -- Whitelist also covers 'FeedbackEntry' (Employee Feedback inline
         -- images) and 'ComposeTemplateImage' (inline images in mail
         -- templates, v0.0.92 — self-owned rows: owner_id = the row's own id
-        -- because a template can be edited before it is first saved), both
+        -- because a template can be edited before it is first saved) and
+        -- 'MarketingImage' (images in marketing mail, self-owned too), all
         -- added later. They are declared here — the single re-add point —
         -- rather than in second drop/re-adds, so the batch never leaves a
         -- narrower constraint that an existing row would violate.
         ALTER TABLE attachments DROP CONSTRAINT IF EXISTS chk_attachments_owner_kind;
         ALTER TABLE attachments ADD CONSTRAINT chk_attachments_owner_kind
-            CHECK (owner_kind IN ('Mail','Ticket','User','KbArticle','FeedbackEntry','ComposeTemplateImage')) NOT VALID;
+            CHECK (owner_kind IN ('Mail','Ticket','User','KbArticle','FeedbackEntry','ComposeTemplateImage','MarketingImage')) NOT VALID;
 
         CREATE TABLE IF NOT EXISTS kb_locales (
             code            TEXT        PRIMARY KEY,
@@ -7610,6 +7611,355 @@ public sealed class DatabaseBootstrapper : IHostedService
         -- One live event per appointment and user.
         CREATE UNIQUE INDEX IF NOT EXISTS ux_calendar_schedule_events_appointment_user
             ON calendar_schedule_events (appointment_id, user_id) WHERE appointment_id IS NOT NULL;
+
+        -- ===================================================================
+        -- Marketing (phase 1) — a separate address list, never linked to
+        -- contacts, companies or tickets.
+        -- * users.marketing_enabled: per-user flag (access boundary).
+        -- * marketing_categories: what a mailing is about. kind 'Marketing'
+        --   can always be unsubscribed from; 'Service' (security notices)
+        --   cannot. The kind never changes after creation and a category is
+        --   deactivated, never deleted, so an opt-out can't get lost.
+        -- * marketing_subscribers (+ _tags): the addresses.
+        -- * marketing_segments (+ _segment_tags): saved tag rules. A tag a
+        --   segment uses can't be deleted (RESTRICT): dropping an exclude
+        --   rule would silently widen the audience.
+        -- * marketing_opt_outs / marketing_suppressions: keyed on the e-mail
+        --   address, not on the subscriber, so they outlive a delete and a
+        --   re-import. category_id NULL = all marketing, also categories
+        --   added later. A suppression blocks every mail, service included.
+        -- * marketing_preference_links: one unsubscribe link per address
+        --   (sha256 lookup + encrypted token); keeps working after a delete.
+        -- ===================================================================
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+
+        CREATE TABLE IF NOT EXISTS marketing_categories (
+            id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name          CITEXT      NOT NULL UNIQUE,
+            description   TEXT        NOT NULL DEFAULT '',
+            kind          TEXT        NOT NULL,
+            is_active     BOOLEAN     NOT NULL DEFAULT TRUE,
+            created_utc   TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc   TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_marketing_categories_kind CHECK (kind IN ('Marketing','Service'))
+        );
+
+        CREATE TABLE IF NOT EXISTS marketing_subscribers (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            email               CITEXT      NOT NULL UNIQUE,
+            first_name          TEXT        NOT NULL DEFAULT '',
+            last_name           TEXT        NOT NULL DEFAULT '',
+            company_name        TEXT        NOT NULL DEFAULT '',
+            consent_basis       TEXT        NOT NULL,
+            consent_note        TEXT        NOT NULL DEFAULT '',
+            source              TEXT        NOT NULL,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            search_text         TEXT        GENERATED ALWAYS AS
+                (lower(email::text || ' ' || first_name || ' ' || last_name || ' ' || company_name)) STORED,
+            CONSTRAINT chk_marketing_subscribers_basis CHECK (consent_basis IN ('Consent','Customer','Other')),
+            CONSTRAINT chk_marketing_subscribers_source CHECK (source IN ('Manual','Import'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_subscribers_search_trgm
+            ON marketing_subscribers USING GIN (search_text gin_trgm_ops);
+
+        CREATE TABLE IF NOT EXISTS marketing_tags (
+            id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name          CITEXT      NOT NULL UNIQUE,
+            created_utc   TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS marketing_subscriber_tags (
+            subscriber_id UUID        NOT NULL REFERENCES marketing_subscribers(id) ON DELETE CASCADE,
+            tag_id        UUID        NOT NULL REFERENCES marketing_tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (subscriber_id, tag_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_subscriber_tags_tag ON marketing_subscriber_tags (tag_id);
+
+        CREATE TABLE IF NOT EXISTS marketing_segments (
+            id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name          CITEXT      NOT NULL UNIQUE,
+            description   TEXT        NOT NULL DEFAULT '',
+            created_utc   TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc   TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS marketing_segment_tags (
+            segment_id    UUID        NOT NULL REFERENCES marketing_segments(id) ON DELETE CASCADE,
+            tag_id        UUID        NOT NULL REFERENCES marketing_tags(id) ON DELETE RESTRICT,
+            mode          TEXT        NOT NULL,
+            PRIMARY KEY (segment_id, tag_id),
+            CONSTRAINT chk_marketing_segment_tags_mode CHECK (mode IN ('Any','All','None'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_segment_tags_tag ON marketing_segment_tags (tag_id);
+
+        CREATE TABLE IF NOT EXISTS marketing_opt_outs (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            email               CITEXT      NOT NULL,
+            category_id         UUID        NULL REFERENCES marketing_categories(id) ON DELETE RESTRICT,
+            source              TEXT        NOT NULL,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_marketing_opt_outs_source CHECK (source IN ('Recipient','Agent','Import'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_marketing_opt_outs_all
+            ON marketing_opt_outs (email) WHERE category_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_marketing_opt_outs_category
+            ON marketing_opt_outs (email, category_id) WHERE category_id IS NOT NULL;
+
+        CREATE TABLE IF NOT EXISTS marketing_suppressions (
+            email               CITEXT      PRIMARY KEY,
+            reason              TEXT        NOT NULL,
+            note                TEXT        NOT NULL DEFAULT '',
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_marketing_suppressions_reason CHECK (reason IN ('Manual','Bounced','Complaint'))
+        );
+
+        CREATE TABLE IF NOT EXISTS marketing_preference_links (
+            token_hash    BYTEA       PRIMARY KEY,
+            token_cipher  BYTEA       NOT NULL,
+            email         CITEXT      NOT NULL UNIQUE,
+            created_utc   TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+
+        -- Marketing (phase 2) — mail templates of the designer. design holds
+        -- validated blocks (MarketingDesigns.Clean); version guards against
+        -- two people overwriting each other.
+        CREATE TABLE IF NOT EXISTS marketing_templates (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                CITEXT      NOT NULL UNIQUE,
+            subject             TEXT        NOT NULL DEFAULT '',
+            preheader           TEXT        NOT NULL DEFAULT '',
+            category_id         UUID        NULL REFERENCES marketing_categories(id) ON DELETE RESTRICT,
+            design              JSONB       NOT NULL,
+            version             INT         NOT NULL DEFAULT 1,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            updated_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+
+        -- Marketing (phase 3) — mailings.
+        -- * marketing_mailings: a draft points at a template; confirming
+        --   copies subject, category and design into the mailing, so later
+        --   template edits never change it. audience 'Segment' with a NULL
+        --   segment_id = the segment was deleted: it must be chosen again and
+        --   never silently means everyone.
+        -- * marketing_messages: one row per recipient (the outbox). The Graph
+        --   ids are stored before the send call, so an interrupted send can
+        --   be looked up instead of repeated.
+        -- * marketing_inbound: every mail read from the marketing mailbox,
+        --   once (unique Message-ID); open Review rows are the to-do list.
+        -- * marketing_mailbox_state: one row, send hold + inbox cursor.
+        CREATE TABLE IF NOT EXISTS marketing_mailings (
+            id                   UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                 TEXT        NOT NULL,
+            state                TEXT        NOT NULL DEFAULT 'Draft',
+            template_id          UUID        NULL REFERENCES marketing_templates(id) ON DELETE SET NULL,
+            audience             TEXT        NOT NULL DEFAULT 'Segment',
+            segment_id           UUID        NULL REFERENCES marketing_segments(id) ON DELETE SET NULL,
+            audience_label       TEXT        NOT NULL DEFAULT '',
+            subject              TEXT        NOT NULL DEFAULT '',
+            preheader            TEXT        NOT NULL DEFAULT '',
+            category_id          UUID        NULL REFERENCES marketing_categories(id) ON DELETE RESTRICT,
+            design               JSONB       NULL,
+            scheduled_utc        TIMESTAMPTZ NULL,
+            confirmed_utc        TIMESTAMPTZ NULL,
+            resumed_utc          TIMESTAMPTZ NULL,
+            completed_utc        TIMESTAMPTZ NULL,
+            paused_code          TEXT        NULL,
+            paused_reason        TEXT        NOT NULL DEFAULT '',
+            consecutive_failures INT         NOT NULL DEFAULT 0,
+            created_by_user_id   UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            sent_by_user_id      UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc          TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc          TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_marketing_mailings_state CHECK (state IN ('Draft','Active','Paused','Completed','Cancelled')),
+            CONSTRAINT chk_marketing_mailings_audience CHECK (audience IN ('Everyone','Segment')),
+            CONSTRAINT chk_marketing_mailings_content CHECK (state = 'Draft' OR (design IS NOT NULL AND category_id IS NOT NULL))
+        );
+
+        CREATE TABLE IF NOT EXISTS marketing_messages (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            mailing_id          UUID        NOT NULL REFERENCES marketing_mailings(id) ON DELETE CASCADE,
+            subscriber_id       UUID        NULL REFERENCES marketing_subscribers(id) ON DELETE SET NULL,
+            email               CITEXT      NOT NULL,
+            state               TEXT        NOT NULL DEFAULT 'Queued',
+            skip_reason         TEXT        NULL,
+            attempts            INT         NOT NULL DEFAULT 0,
+            claimed_utc         TIMESTAMPTZ NULL,
+            sent_utc            TIMESTAMPTZ NULL,
+            graph_message_id    TEXT        NULL,
+            internet_message_id TEXT        NULL,
+            last_error          TEXT        NOT NULL DEFAULT '',
+            bounce_kind         TEXT        NULL,
+            bounce_status       TEXT        NULL,
+            bounced_utc         TIMESTAMPTZ NULL,
+            replied_utc         TIMESTAMPTZ NULL,
+            auto_replied_utc    TIMESTAMPTZ NULL,
+            reply_ticket_id     UUID        NULL REFERENCES tickets(id) ON DELETE SET NULL,
+            CONSTRAINT ux_marketing_messages_mailing_email UNIQUE (mailing_id, email),
+            CONSTRAINT chk_marketing_messages_state CHECK (state IN ('Queued','Sending','Sent','Skipped','Failed','Cancelled')),
+            CONSTRAINT chk_marketing_messages_bounce CHECK (bounce_kind IN ('Address','Refused','Sender'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_messages_open
+            ON marketing_messages (mailing_id, attempts) WHERE state IN ('Queued','Sending');
+        CREATE INDEX IF NOT EXISTS ix_marketing_messages_sent
+            ON marketing_messages (sent_utc) WHERE sent_utc IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_marketing_messages_internet_id
+            ON marketing_messages (internet_message_id) WHERE internet_message_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_marketing_messages_email ON marketing_messages (email, sent_utc DESC);
+
+        CREATE TABLE IF NOT EXISTS marketing_inbound (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            internet_message_id TEXT        NOT NULL UNIQUE,
+            graph_message_id    TEXT        NOT NULL,
+            mailbox             TEXT        NOT NULL,
+            from_address        TEXT        NOT NULL DEFAULT '',
+            from_name           TEXT        NOT NULL DEFAULT '',
+            subject             TEXT        NOT NULL DEFAULT '',
+            snippet             TEXT        NOT NULL DEFAULT '',
+            received_utc        TIMESTAMPTZ NOT NULL,
+            kind                TEXT        NOT NULL,
+            reason              TEXT        NOT NULL DEFAULT '',
+            message_id          UUID        NULL REFERENCES marketing_messages(id) ON DELETE SET NULL,
+            ticket_id           UUID        NULL REFERENCES tickets(id) ON DELETE SET NULL,
+            handled_utc         TIMESTAMPTZ NULL,
+            handled_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            CONSTRAINT chk_marketing_inbound_kind CHECK (kind IN ('Reply','AutoReply','Bounce','Review','Ignored'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_inbound_review
+            ON marketing_inbound (received_utc DESC) WHERE kind = 'Review' AND handled_utc IS NULL;
+
+        CREATE TABLE IF NOT EXISTS marketing_mailbox_state (
+            id                INT         PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+            hold_until_utc    TIMESTAMPTZ NULL,
+            hold_reason       TEXT        NOT NULL DEFAULT '',
+            consecutive_holds INT         NOT NULL DEFAULT 0,
+            inbox_mailbox     TEXT        NOT NULL DEFAULT '',
+            inbox_since_utc   TIMESTAMPTZ NULL,
+            inbox_delta_link  TEXT        NULL,
+            inbox_polled_utc  TIMESTAMPTZ NULL,
+            inbox_error       TEXT        NOT NULL DEFAULT ''
+        );
+        INSERT INTO marketing_mailbox_state (id) VALUES (1) ON CONFLICT DO NOTHING;
+
+        -- Marketing phase 4: opens, clicks, ticket buttons, resend.
+        -- * link_token_hash: SHA-256 of the token in the links of one mail;
+        --   the token itself is never stored.
+        -- * clicked_utc = first click by a person; marketing_clicks keeps every
+        --   click, automatic = a mail scanner. No IP address or browser is kept.
+        -- * marketing_ticket_requests: one ticket per recipient and button.
+        -- * resend_of_id: a second mailing to who did not react to the first.
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS track_opens BOOLEAN NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS track_clicks BOOLEAN NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS resend_of_id UUID NULL REFERENCES marketing_mailings(id) ON DELETE RESTRICT;
+        ALTER TABLE marketing_mailings DROP CONSTRAINT IF EXISTS chk_marketing_mailings_audience;
+        ALTER TABLE marketing_mailings ADD CONSTRAINT chk_marketing_mailings_audience
+            CHECK (audience IN ('Everyone','Segment','Resend') AND (audience = 'Resend') = (resend_of_id IS NOT NULL));
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_marketing_mailings_resend
+            ON marketing_mailings (resend_of_id) WHERE resend_of_id IS NOT NULL AND state <> 'Cancelled';
+
+        ALTER TABLE marketing_messages ADD COLUMN IF NOT EXISTS link_token_hash BYTEA NULL;
+        ALTER TABLE marketing_messages ADD COLUMN IF NOT EXISTS opened_utc TIMESTAMPTZ NULL;
+        ALTER TABLE marketing_messages ADD COLUMN IF NOT EXISTS clicked_utc TIMESTAMPTZ NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_marketing_messages_link_token
+            ON marketing_messages (link_token_hash) WHERE link_token_hash IS NOT NULL;
+
+        CREATE TABLE IF NOT EXISTS marketing_clicks (
+            id          BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            message_id  UUID        NOT NULL REFERENCES marketing_messages(id) ON DELETE CASCADE,
+            target      TEXT        NOT NULL,
+            automatic   BOOLEAN     NOT NULL,
+            clicked_utc TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_clicks_message ON marketing_clicks (message_id, clicked_utc);
+
+        CREATE TABLE IF NOT EXISTS marketing_ticket_requests (
+            message_id  UUID        NOT NULL REFERENCES marketing_messages(id) ON DELETE CASCADE,
+            block_id    TEXT        NOT NULL,
+            ticket_id   UUID        NULL REFERENCES tickets(id) ON DELETE SET NULL,
+            created_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (message_id, block_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_ticket_requests_ticket ON marketing_ticket_requests (ticket_id);
+
+        -- Marketing phase 5: A/B test and sign-up forms.
+        -- * test_*: the test of a mailing; *_b = version B, frozen on confirming.
+        -- * variant: the version a recipient gets; NULL in a mailing with a
+        --   test = held back until there is a winner. in_test = counts for it.
+        -- * marketing_forms.texts: every text of the page and the mail.
+        -- * marketing_signups: one request from a form. Only the link in the
+        --   confirmation mail puts the address on the list (double opt-in); a
+        --   confirmed row stays as the proof of consent. It is also the outbox
+        --   of the confirmation mails.
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_kind TEXT NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_subject TEXT NOT NULL DEFAULT '';
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_template_id UUID NULL REFERENCES marketing_templates(id) ON DELETE SET NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_percent INT NOT NULL DEFAULT 20;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_hours INT NOT NULL DEFAULT 24;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_by TEXT NOT NULL DEFAULT 'Clicks';
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS subject_b TEXT NOT NULL DEFAULT '';
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS preheader_b TEXT NOT NULL DEFAULT '';
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS design_b JSONB NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_winner TEXT NULL;
+        ALTER TABLE marketing_mailings ADD COLUMN IF NOT EXISTS test_decided_utc TIMESTAMPTZ NULL;
+        ALTER TABLE marketing_mailings DROP CONSTRAINT IF EXISTS chk_marketing_mailings_test;
+        ALTER TABLE marketing_mailings ADD CONSTRAINT chk_marketing_mailings_test CHECK (
+            (test_kind IS NULL OR test_kind IN ('Subject','Template')) AND test_by IN ('Clicks','Opens')
+            AND (test_winner IS NULL OR test_winner IN ('A','B')) AND test_percent BETWEEN 10 AND 100 AND test_hours BETWEEN 1 AND 168);
+        ALTER TABLE marketing_messages ADD COLUMN IF NOT EXISTS variant TEXT NULL;
+        ALTER TABLE marketing_messages ADD COLUMN IF NOT EXISTS in_test BOOLEAN NOT NULL DEFAULT FALSE;
+
+        ALTER TABLE marketing_subscribers DROP CONSTRAINT IF EXISTS chk_marketing_subscribers_source;
+        ALTER TABLE marketing_subscribers ADD CONSTRAINT chk_marketing_subscribers_source CHECK (source IN ('Manual','Import','Form'));
+
+        CREATE TABLE IF NOT EXISTS marketing_forms (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                CITEXT      NOT NULL UNIQUE,
+            category_id         UUID        NOT NULL REFERENCES marketing_categories(id) ON DELETE RESTRICT,
+            ask_name            BOOLEAN     NOT NULL DEFAULT FALSE,
+            ask_company         BOOLEAN     NOT NULL DEFAULT FALSE,
+            texts               JSONB       NOT NULL,
+            is_active           BOOLEAN     NOT NULL DEFAULT TRUE,
+            created_by_user_id  UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_utc         TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS marketing_form_tags (
+            form_id  UUID  NOT NULL REFERENCES marketing_forms(id) ON DELETE CASCADE,
+            tag_id   UUID  NOT NULL REFERENCES marketing_tags(id) ON DELETE RESTRICT,
+            PRIMARY KEY (form_id, tag_id)
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_form_tags_tag ON marketing_form_tags (tag_id);
+
+        CREATE TABLE IF NOT EXISTS marketing_signups (
+            id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+            form_id             UUID        NULL REFERENCES marketing_forms(id) ON DELETE SET NULL,
+            form_name           TEXT        NOT NULL,
+            email               CITEXT      NOT NULL,
+            first_name          TEXT        NOT NULL DEFAULT '',
+            last_name           TEXT        NOT NULL DEFAULT '',
+            company_name        TEXT        NOT NULL DEFAULT '',
+            consent_text        TEXT        NOT NULL DEFAULT '',
+            state               TEXT        NOT NULL DEFAULT 'Queued',
+            token_hash          BYTEA       NULL UNIQUE,
+            attempts            INT         NOT NULL DEFAULT 0,
+            claimed_utc         TIMESTAMPTZ NULL,
+            sent_utc            TIMESTAMPTZ NULL,
+            graph_message_id    TEXT        NULL,
+            internet_message_id TEXT        NULL,
+            last_error          TEXT        NOT NULL DEFAULT '',
+            created_utc         TIMESTAMPTZ NOT NULL DEFAULT now(),
+            confirmed_utc       TIMESTAMPTZ NULL,
+            CONSTRAINT chk_marketing_signups_state CHECK (state IN ('Queued','Sending','Sent','Failed','Confirmed'))
+        );
+        CREATE INDEX IF NOT EXISTS ix_marketing_signups_email ON marketing_signups (email, created_utc DESC);
+        CREATE INDEX IF NOT EXISTS ix_marketing_signups_created ON marketing_signups (created_utc);
+        CREATE INDEX IF NOT EXISTS ix_marketing_signups_form ON marketing_signups (form_id, state);
+        CREATE INDEX IF NOT EXISTS ix_marketing_signups_internet_id
+            ON marketing_signups (internet_message_id) WHERE internet_message_id IS NOT NULL;
         """;
 
     private readonly NpgsqlDataSource _dataSource;

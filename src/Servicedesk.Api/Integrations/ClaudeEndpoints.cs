@@ -150,6 +150,8 @@ public static class ClaudeEndpoints
                 statusCalls = r.StatusCalls,
                 kbChatSpendMicroEur = r.KbChatSpendMicroEur,
                 kbChatCalls = r.KbChatCalls,
+                marketingSpendMicroEur = r.MarketingSpendMicroEur,
+                marketingCalls = r.MarketingCalls,
             }),
         });
     }

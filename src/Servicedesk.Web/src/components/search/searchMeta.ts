@@ -35,6 +35,10 @@ export type SearchKind =
   | "campaigns"
   | "maintenance-plans"
   | "calendar-schedules"
+  | "marketing-subscribers"
+  | "marketing-templates"
+  | "marketing-mailings"
+  | "marketing-forms"
   | (string & {});
 
 export const KIND_LABELS: Record<string, string> = {
@@ -68,6 +72,10 @@ export const KIND_LABELS: Record<string, string> = {
   campaigns: "Campaigns",
   "maintenance-plans": "Maintenance plans",
   "calendar-schedules": "Schedules",
+  "marketing-subscribers": "Marketing addresses",
+  "marketing-templates": "Marketing templates",
+  "marketing-mailings": "Marketing mailings",
+  "marketing-forms": "Sign-up forms",
 };
 
 export const KIND_ORDER: string[] = [
@@ -101,6 +109,10 @@ export const KIND_ORDER: string[] = [
   "campaigns",
   "maintenance-plans",
   "calendar-schedules",
+  "marketing-subscribers",
+  "marketing-templates",
+  "marketing-mailings",
+  "marketing-forms",
 ];
 
 export function labelForKind(kind: string): string {
@@ -192,6 +204,14 @@ export function hitHref(hit: SearchHit): string {
     case "calendar-schedules":
       // A template opens its editor, a planned week opens the week.
       return hit.meta?.type === "week" ? `/schedules?week=${hit.entityId}` : `/schedules?template=${hit.entityId}`;
+    case "marketing-subscribers":
+      return `/marketing?address=${hit.entityId}`;
+    case "marketing-templates":
+      return `/marketing/templates/${hit.entityId}`;
+    case "marketing-mailings":
+      return `/marketing/mailings/${hit.entityId}`;
+    case "marketing-forms":
+      return `/marketing?form=${hit.entityId}`;
     default:
       return "#";
   }

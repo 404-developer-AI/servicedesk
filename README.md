@@ -25,6 +25,7 @@ A self-hosted helpdesk for IT service teams. One install per organisation, on a 
 - Views can split their tickets into tabs per category.
 - Project tickets that group related tickets, with their logged time rolled up.
 - Campaigns: mail many tickets at once — for example a planned-maintenance request — with one personalised mail per ticket, sent from that ticket. Schedule a round for later, let customers approve, decline or ask for another moment through a link in the mail, follow up who answered, and let tickets wait for the customer until a pending date.
+- A separate marketing address list: import addresses from CSV, group them with tags and segments, and let recipients unsubscribe per mail category. Design mail templates from blocks with a live preview, optional AI writing help and test mails. Send a mailing now or at a planned moment at a controlled pace, follow deliveries, opens and clicks per recipient, add buttons that create a ticket, and let answers become tickets. Test two versions of a mail before the rest goes out, and let people sign up through a public form that they confirm by mail.
 - A maintenance planner for recurring interventions (for example a half-yearly firewall update): link the customers a plan applies to, and ahead of every intervention each of them gets a new ticket and the request mail, with the answers followed in that round's campaign.
 - Triggers, SLA targets, call-back and research flags, merge and split, and bulk actions on many tickets at once.
 

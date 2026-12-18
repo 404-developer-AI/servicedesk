@@ -21,6 +21,8 @@ public enum UserFeature
     CustomerHours,
     /// Calendar schedules (recurring weekly appointment templates in Outlook).
     CalendarSchedules,
+    /// Marketing (mail to a separate address list, no tickets involved).
+    Marketing,
 }
 
 /// A per-user feature flag is an access boundary, not UI visibility: the
@@ -85,6 +87,7 @@ public static class FeatureFlagFilter
         UserFeature.Campaigns => await users.GetCampaignsEnabledAsync(userId, ct),
         UserFeature.CustomerHours => await users.GetCustomerHoursEnabledAsync(userId, ct),
         UserFeature.CalendarSchedules => await users.GetCalendarSchedulesEnabledAsync(userId, ct),
+        UserFeature.Marketing => await users.GetMarketingEnabledAsync(userId, ct),
         _ => false,
     };
 }

@@ -27,6 +27,7 @@ public sealed class FakeUserService : IUserService
         CalendarPlanningEnabled.Clear();
         OrderManagementEnabled.Clear();
         CampaignsEnabled.Clear();
+        MarketingEnabled.Clear();
         CalendarSchedulesEnabled.Clear();
         InsightsEnabled.Clear();
         CustomerHoursEnabled.Clear();
@@ -216,6 +217,11 @@ public sealed class FakeUserService : IUserService
 
     public Task<bool> GetCampaignsEnabledAsync(Guid userId, CancellationToken ct = default) =>
         Task.FromResult(CampaignsEnabled.ContainsKey(userId));
+
+    public ConcurrentDictionary<Guid, bool> MarketingEnabled { get; } = new();
+
+    public Task<bool> GetMarketingEnabledAsync(Guid userId, CancellationToken ct = default) =>
+        Task.FromResult(MarketingEnabled.ContainsKey(userId));
 
     public ConcurrentDictionary<Guid, bool> CalendarSchedulesEnabled { get; } = new();
 

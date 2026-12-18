@@ -470,7 +470,7 @@ public static partial class AuthEndpoints
                 orderManagementEnabled = f.OrderManagementEnabled,
                 calendarPlanningEnabled = f.CalendarPlanningEnabled,
                 calendarSchedulesEnabled = f.CalendarSchedulesEnabled,
-                campaignsEnabled = f.CampaignsEnabled,
+                campaignsEnabled = f.CampaignsEnabled, marketingEnabled = f.MarketingEnabled,
                 customerHoursEnabled = f.CustomerHoursEnabled,
                 adsolutOrdersEnabled = f.AdsolutOrdersEnabled,
                 statisticsRead = f.StatisticsRead,

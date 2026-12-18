@@ -66,6 +66,9 @@ public static class ClaudeFeatures
 
     /// Floating knowledge-base chat assistant.
     public const string KbChat = "kbchat";
+
+    /// Writing help in the marketing mail designer.
+    public const string Marketing = "marketing";
 }
 
 /// Per-agent monthly usage row for the admin overview. Totals plus a split
@@ -86,6 +89,8 @@ public sealed class ClaudeAgentUsage
     public int StatusCalls { get; set; }
     public long KbChatSpendMicroEur { get; set; }
     public int KbChatCalls { get; set; }
+    public long MarketingSpendMicroEur { get; set; }
+    public int MarketingCalls { get; set; }
 }
 
 // ---- KB chat assistant (tool-use, multi-turn) ----------------------------

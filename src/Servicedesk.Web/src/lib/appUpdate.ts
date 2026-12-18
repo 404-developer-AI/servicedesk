@@ -99,10 +99,11 @@ function showUpdateToast(): void {
 /**
  * Safe = nothing on screen the user would lose by a reload right now:
  * no open dialog/sheet/drawer (Radix, vaul and the hand-rolled ones all
- * render role="dialog") and no focused text-entry element.
+ * render role="dialog"), no page that marks unsaved work, and no focused
+ * text-entry element.
  */
 export function canReloadSafely(root: Document = document): boolean {
-  if (root.querySelector('[role="dialog"]')) {
+  if (root.querySelector('[role="dialog"], [data-unsaved="true"]')) {
     return false;
   }
   const active = root.activeElement;

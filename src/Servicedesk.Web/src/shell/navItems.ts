@@ -15,6 +15,7 @@ import {
   ClipboardCheck,
   PackageSearch,
   Megaphone,
+  Mails,
   Wrench,
   CalendarSync,
   type LucideIcon,
@@ -170,6 +171,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     roles: ["Agent", "Admin"],
     comingIn: "",
     description: "Mail many tickets at once — each mail personalised and sent from its own ticket — and follow up who answered.",
+    section: "main",
+  },
+  // Marketing — a separate address list (never contacts or tickets) with
+  // tags, segments and unsubscribes. Per-user flag `marketing_enabled`
+  // (navFlagGates.ts, route gate, /api/marketing server-side).
+  {
+    label: "Marketing",
+    to: "/marketing",
+    icon: Mails,
+    roles: ["Agent", "Admin"],
+    comingIn: "",
+    description: "The marketing address list, separate from your contacts — import, tags, segments and unsubscribes.",
     section: "main",
   },
   // v0.1.67 (phase 3) — Maintenance planner. Same per-user flag as

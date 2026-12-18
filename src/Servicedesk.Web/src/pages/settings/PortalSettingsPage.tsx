@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { QueueSettingRow } from "@/components/settings/QueueSettingRow";
 import { SettingField } from "@/components/settings/SettingField";
 import { settingsApi, type SettingEntry } from "@/lib/settings-api";
 import { taxonomyApi } from "@/lib/taxonomy-api";
@@ -70,7 +71,7 @@ export function PortalSettingsPage() {
           <div className="divide-y divide-glass">
             <Field entry={e("Portal.Enabled")} label="Portal enabled" hint="Off = every portal endpoint answers 404 and customer sessions are refused." />
             <Field entry={e("Portal.OrganisationName")} label="Organisation name" hint="Shown in portal mail and page footers. Empty = Servicedesk." />
-            <QueueSettingRow entry={e("Portal.NewTicketQueueId")} label="Queue for new portal tickets" hint="Empty = customers can reply but not create tickets." emptyLabel="Disabled — no ticket creation from the portal" />
+            <QueueSettingRow entry={e("Portal.NewTicketQueueId")} label="Queue for new portal tickets" hint="Empty = customers can reply but not create tickets." emptyLabel="Disabled — no ticket creation from the portal" invalidate={[PORTAL_QK, STATUS_QK]} />
             <Field entry={e("Portal.AllowReplyOnResolved")} label="Allow replies on resolved tickets" hint="Closed tickets are never writable from the portal." />
             <ChoiceSettingRow
               entry={e("Portal.ConversationOrder")}
@@ -110,7 +111,7 @@ export function PortalSettingsPage() {
               label="Create a ticket for each verified registration"
               hint="The team approves or rejects from the card on that ticket. Needs the queue below."
             />
-            <QueueSettingRow entry={e("Portal.RegistrationQueueId")} label="Queue for registration tickets" hint="Also the fallback sender mailbox for portal mail." emptyLabel="Not set — approvals from this page only" />
+            <QueueSettingRow entry={e("Portal.RegistrationQueueId")} label="Queue for registration tickets" hint="Also the fallback sender mailbox for portal mail." emptyLabel="Not set — approvals from this page only" invalidate={[PORTAL_QK, STATUS_QK]} />
             <PrioritySettingRow
               entry={e("Portal.RegistrationTicketPriorityId")}
               label="Priority of registration tickets"
@@ -239,42 +240,6 @@ function StatusStrip({ status, loading }: { status: ReturnType<typeof portalAdmi
       <span className="ml-auto text-muted-foreground">
         {status.counts.pendingApproval} awaiting approval · {status.counts.active} active
       </span>
-    </div>
-  );
-}
-
-function QueueSettingRow({ entry, label, hint, emptyLabel }: { entry: SettingEntry | undefined; label: string; hint: string; emptyLabel: string }) {
-  const qc = useQueryClient();
-  const queues = useQuery({ queryKey: ["taxonomy", "queues"], queryFn: () => taxonomyApi.queues.list() });
-  const save = useMutation({
-    mutationFn: (value: string) => settingsApi.update(entry!.key, value),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: PORTAL_QK });
-      qc.invalidateQueries({ queryKey: STATUS_QK });
-      toast.success(`${label} updated`);
-    },
-    onError: (err) => toast.error(apiErrorMessage(err) ?? "Save failed"),
-  });
-  if (!entry) return null;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      </div>
-      <select
-        value={entry.value}
-        disabled={save.isPending || queues.isLoading}
-        onChange={(ev) => save.mutate(ev.target.value)}
-        className="h-9 w-full max-w-xs rounded-md border border-glass bg-glass px-2 text-sm text-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <option value="">{emptyLabel}</option>
-        {(queues.data ?? []).map((q) => (
-          <option key={q.id} value={q.id}>
-            {q.name}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

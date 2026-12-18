@@ -36,6 +36,7 @@ public sealed partial class UserAdminService
             && update.CampaignsEnabled is null
             && update.CustomerHoursEnabled is null
             && update.CalendarSchedulesEnabled is null
+            && update.MarketingEnabled is null
             && update.CalendarId is null
             && update.CalendarName is null)
         {
@@ -93,6 +94,7 @@ public sealed partial class UserAdminService
                 campaigns_enabled = COALESCE(@campaignsEnabled, campaigns_enabled),
                 customer_hours_enabled = COALESCE(@customerHoursEnabled, customer_hours_enabled),
                 calendar_schedules_enabled = COALESCE(@calendarSchedulesEnabled, calendar_schedules_enabled),
+                marketing_enabled = COALESCE(@marketingEnabled, marketing_enabled),
                 calendar_id   = CASE WHEN @calendarId   IS NULL THEN calendar_id   ELSE NULLIF(@calendarId, '')   END,
                 calendar_name = CASE WHEN @calendarName IS NULL THEN calendar_name ELSE NULLIF(@calendarName, '') END
             WHERE id = @id

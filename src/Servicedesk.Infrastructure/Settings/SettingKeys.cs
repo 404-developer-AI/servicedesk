@@ -217,6 +217,37 @@ public static class SettingKeys
         public const string MaintenanceEnabled = "Campaigns.MaintenanceEnabled";
     }
 
+    /// Marketing: mail to a separate address list (never contacts or
+    /// tickets), from its own mailbox.
+    public static class Marketing
+    {
+        public const string FromMailbox = "Marketing.FromMailbox";
+        public const string SenderName = "Marketing.SenderName";
+        public const string ImportMaxRows = "Marketing.ImportMaxRows";
+        public const string ImportMaxFileMb = "Marketing.ImportMaxFileMb";
+        public const string FooterText = "Marketing.FooterText";
+        public const string UnsubscribeLinkText = "Marketing.UnsubscribeLinkText";
+        public const string ServiceFooterText = "Marketing.ServiceFooterText";
+        public const string MaxImagesKb = "Marketing.MaxImagesKb";
+        public const string AiModel = "Marketing.AiModel";
+        public const string AiEffort = "Marketing.AiEffort";
+        public const string AiHouseStyle = "Marketing.AiHouseStyle";
+        public const string SendRatePerMinute = "Marketing.SendRatePerMinute";
+        public const string MaxPerDay = "Marketing.MaxPerDay";
+        public const string ConfirmThreshold = "Marketing.ConfirmThreshold";
+        public const string MaxScheduleDays = "Marketing.MaxScheduleDays";
+        public const string BounceStopPercent = "Marketing.BounceStopPercent";
+        public const string BounceStopMinimum = "Marketing.BounceStopMinimum";
+        public const string ProcessReplies = "Marketing.ProcessReplies";
+        public const string ReplyQueueId = "Marketing.ReplyQueueId";
+        public const string AutoReplyKeywords = "Marketing.AutoReplyKeywords";
+        public const string TrackOpens = "Marketing.TrackOpens";
+        public const string TrackClicks = "Marketing.TrackClicks";
+        public const string ScannerSeconds = "Marketing.ScannerSeconds";
+        public const string SignupLinkDays = "Marketing.SignupLinkDays";
+        public const string SignupMaxPerHour = "Marketing.SignupMaxPerHour";
+    }
+
     /// v0.0.105 — project tickets (a normal ticket flagged as project;
     /// other tickets link to it, with a project panel + time rollup).
     public static class Projects
@@ -2119,6 +2150,59 @@ public static class SettingDefaults
             "Maintenance planner: create a new ticket for every due maintenance cycle (the type's number of days ahead) and add it to that month's draft campaign for the type. Turn off to pause; plans and history are kept and due cycles start when it is turned back on."),
         new SettingDefault(SettingKeys.Campaigns.MaxScheduleDays, "90", "int", "Tickets",
             "Campaigns: how far ahead a round can be scheduled with 'Send on …' (1 to 365 days)."),
+
+        // Marketing — separate address list, own mailbox.
+        new SettingDefault(SettingKeys.Marketing.FromMailbox, "", "string", "Marketing",
+            "Marketing: the mailbox marketing mail is sent from, for example news@yourdomain. Use a separate mailbox that no queue uses. The Microsoft Graph app needs access to it (Mail.ReadWrite and Mail.Send)."),
+        new SettingDefault(SettingKeys.Marketing.SenderName, "", "string", "Marketing",
+            "Marketing: the company name shown to recipients on the mail preferences (unsubscribe) page, so they recognise who the mail came from (at most 120 characters)."),
+        new SettingDefault(SettingKeys.Marketing.ImportMaxRows, "5000", "int", "Marketing",
+            "Marketing: maximum number of rows in one CSV import (1 to 50000)."),
+        new SettingDefault(SettingKeys.Marketing.ImportMaxFileMb, "5", "int", "Marketing",
+            "Marketing: maximum size of a CSV import file in MB (1 to 20)."),
+        new SettingDefault(SettingKeys.Marketing.FooterText, "", "string", "Marketing",
+            "Marketing: your company name and address, shown under every mail. Recipients must be able to see who sent it (at most 300 characters)."),
+        new SettingDefault(SettingKeys.Marketing.UnsubscribeLinkText, "Unsubscribe or change your mail preferences", "string", "Marketing",
+            "Marketing: the text of the unsubscribe link under marketing mail, in the language of your recipients (1 to 120 characters)."),
+        new SettingDefault(SettingKeys.Marketing.ServiceFooterText, "You get this mail because it is about a service you use from us.", "string", "Marketing",
+            "Marketing: the line under service mail, which has no unsubscribe link (at most 300 characters)."),
+        new SettingDefault(SettingKeys.Marketing.MaxImagesKb, "1500", "int", "Marketing",
+            "Marketing: how large all images of one mail may be together, in KB (100 to 2000). Images travel inside the mail, and Microsoft 365 refuses a larger one."),
+        new SettingDefault(SettingKeys.Marketing.AiModel, "claude-sonnet-5-5", "string", "Marketing",
+            "Marketing: AI model for the writing help in the mail designer. Empty = the model of the ticket proposal. The switch, key and budget are those of Settings → Integrations → Claude AI."),
+        new SettingDefault(SettingKeys.Marketing.AiEffort, "low", "string", "Marketing",
+            "Marketing: how much the AI thinks before it writes: off, low, medium or high. Low is fast and fits most texts."),
+        new SettingDefault(SettingKeys.Marketing.AiHouseStyle, "", "string", "Marketing",
+            "Marketing: your house style for the AI writing help, for example: informal Dutch, address the reader with 'je', never write 'solution' (at most 2000 characters)."),
+        new SettingDefault(SettingKeys.Marketing.SendRatePerMinute, "20", "int", "Marketing",
+            "Marketing: how many mails of a mailing go out per minute (1 to 28). Microsoft 365 allows 30 per minute per mailbox. Mails with large images go out slower by themselves."),
+        new SettingDefault(SettingKeys.Marketing.MaxPerDay, "2000", "int", "Marketing",
+            "Marketing: how many mails go out per 24 hours at most (1 to 9000). The rest of a mailing follows later by itself. Microsoft 365 allows 10000 recipients per mailbox; your whole organisation has its own limit for external recipients, which depends on your licences."),
+        new SettingDefault(SettingKeys.Marketing.ConfirmThreshold, "500", "int", "Marketing",
+            "Marketing: a mailing to more recipients than this needs an extra confirmation (1 to 10000)."),
+        new SettingDefault(SettingKeys.Marketing.MaxScheduleDays, "90", "int", "Marketing",
+            "Marketing: how far ahead a mailing can be scheduled (1 to 365 days)."),
+        new SettingDefault(SettingKeys.Marketing.BounceStopPercent, "10", "int", "Marketing",
+            "Marketing: pause a mailing when this percentage of its mails could not be delivered (1 to 100). Many undeliverable mails harm the reputation of your domain."),
+        new SettingDefault(SettingKeys.Marketing.BounceStopMinimum, "10", "int", "Marketing",
+            "Marketing: only pause a mailing for undeliverable mails once there are at least this many (1 to 1000)."),
+        new SettingDefault(SettingKeys.Marketing.ProcessReplies, "true", "bool", "Marketing",
+            "Marketing: read the marketing mailbox for answers, automatic replies and undeliverable mails. When off, nobody is blocked after an undeliverable mail and a mailing is not paused for them."),
+        new SettingDefault(SettingKeys.Marketing.ReplyQueueId, "", "string", "Marketing",
+            "Marketing: the queue in which a real answer to a mailing becomes a ticket. Empty = answers wait under Marketing → To review. An automatic reply never becomes a ticket."),
+        new SettingDefault(SettingKeys.Marketing.AutoReplyKeywords,
+            "automatic reply, auto reply, autoreply, out of office, automatisch antwoord, afwezig, afwezigheid, réponse automatique, absence, absent du bureau", "string", "Marketing",
+            "Marketing: an answer whose subject starts with one of these words, but that is not marked as automatic, waits under To review instead of becoming a ticket. Separate with commas (at most 1000 characters)."),
+        new SettingDefault(SettingKeys.Marketing.TrackOpens, "true", "bool", "Marketing",
+            "Marketing: measure by default whether a marketing mail is opened. Can be changed per mailing; off by default for service mail. Opens are an indication only: many mail programs hide or load images by themselves."),
+        new SettingDefault(SettingKeys.Marketing.TrackClicks, "true", "bool", "Marketing",
+            "Marketing: measure by default which links in a marketing mail are clicked. Can be changed per mailing; off by default for service mail. Needed to mail people who did not react again."),
+        new SettingDefault(SettingKeys.Marketing.SignupLinkDays, "14", "int", "Marketing",
+            "Marketing: how many days the link in the confirmation mail of a sign-up form works (1 to 90). Sign-ups that were not confirmed by then are deleted."),
+        new SettingDefault(SettingKeys.Marketing.SignupMaxPerHour, "60", "int", "Marketing",
+            "Marketing: how many people can sign up per hour with all forms together (1 to 1000). Protects your mailbox when a robot finds a form; raise it for a moment at an event."),
+        new SettingDefault(SettingKeys.Marketing.ScannerSeconds, "30", "int", "Marketing",
+            "Marketing: opens and clicks within this many seconds after sending don't count, because mail scanners open every link at once (0 to 600)."),
 
         // Storage — blob store, upload limits, blob GC and disk monitoring.
         new SettingDefault(SettingKeys.Storage.BlobRoot, "/var/lib/servicedesk/blobs", "string", "Storage",

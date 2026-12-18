@@ -32,7 +32,8 @@ public sealed partial class UserService
                    COALESCE(calendar_planning_enabled, FALSE)    AS CalendarPlanningEnabled,
                    COALESCE(calendar_schedules_enabled, FALSE)   AS CalendarSchedulesEnabled,
                    COALESCE(campaigns_enabled, FALSE)            AS CampaignsEnabled,
-                   COALESCE(customer_hours_enabled, FALSE)       AS CustomerHoursEnabled
+                   COALESCE(customer_hours_enabled, FALSE)       AS CustomerHoursEnabled,
+                   COALESCE(marketing_enabled, FALSE)            AS MarketingEnabled
             FROM users WHERE id = @id
             """;
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
@@ -66,6 +67,7 @@ public sealed partial class UserService
             CalendarSchedulesEnabled = r.CalendarSchedulesEnabled,
             CampaignsEnabled = r.CampaignsEnabled,
             CustomerHoursEnabled = r.CustomerHoursEnabled,
+            MarketingEnabled = r.MarketingEnabled,
         };
     }
 
@@ -94,6 +96,7 @@ public sealed partial class UserService
         public bool CalendarSchedulesEnabled { get; set; }
         public bool CampaignsEnabled { get; set; }
         public bool CustomerHoursEnabled { get; set; }
+        public bool MarketingEnabled { get; set; }
     }
 
     public async Task<FeedbackAccessInfo> GetFeedbackAccessAsync(Guid userId, CancellationToken ct = default)
@@ -127,7 +130,8 @@ public sealed partial class UserService
                    COALESCE(backoffice_forms_enabled, FALSE) AS BackofficeForms,
                    COALESCE(order_management_enabled, FALSE) AS OrderManagement,
                    COALESCE(calendar_schedules_enabled, FALSE) AS CalendarSchedules,
-                   COALESCE(campaigns_enabled, FALSE)        AS Campaigns
+                   COALESCE(campaigns_enabled, FALSE)        AS Campaigns,
+                   COALESCE(marketing_enabled, FALSE)        AS Marketing
             FROM users WHERE id = @id
             """;
         await using var connection = await _dataSource.OpenConnectionAsync(ct);
@@ -144,6 +148,7 @@ public sealed partial class UserService
         if (row.OrderManagement) set.Add(Domain.Search.SearchFeature.OrderManagement);
         if (row.Campaigns) set.Add(Domain.Search.SearchFeature.Campaigns);
         if (row.CalendarSchedules) set.Add(Domain.Search.SearchFeature.CalendarSchedules);
+        if (row.Marketing) set.Add(Domain.Search.SearchFeature.Marketing);
         // Full feedback access wins over own-only; only one feedback feature is
         // ever added so the search source can pick its scope unambiguously.
         if (row.Feedback) set.Add(Domain.Search.SearchFeature.Feedback);
@@ -163,5 +168,6 @@ public sealed partial class UserService
         public bool OrderManagement { get; set; }
         public bool Campaigns { get; set; }
         public bool CalendarSchedules { get; set; }
+        public bool Marketing { get; set; }
     }
 }

@@ -38,6 +38,7 @@ public sealed partial class UserAdminService
                     u.calendar_id       AS CalendarId,
                     u.calendar_name     AS CalendarName,
                     u.customer_hours_enabled AS CustomerHoursEnabled,
-                    u.calendar_schedules_enabled AS CalendarSchedulesEnabled
+                    u.calendar_schedules_enabled AS CalendarSchedulesEnabled,
+                    u.marketing_enabled AS MarketingEnabled
             """;
 }

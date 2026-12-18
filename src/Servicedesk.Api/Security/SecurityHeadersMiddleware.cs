@@ -37,7 +37,8 @@ public sealed class SecurityHeadersMiddleware
             headers["Referrer-Policy"] = "no-referrer";
             headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
             headers["Cross-Origin-Opener-Policy"] = "same-origin";
-            headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            // The open pixel of a marketing mail is shown on other sites (webmail).
+            if (!headers.ContainsKey("Cross-Origin-Resource-Policy")) headers["Cross-Origin-Resource-Policy"] = "same-origin";
             if (!portalPage) headers["Cross-Origin-Embedder-Policy"] = "require-corp";
             // API data (tickets, notes, contacts) is never written to the
             // browser's HTTP cache, so nothing is left on a shared or lost

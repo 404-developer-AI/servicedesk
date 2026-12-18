@@ -48,6 +48,8 @@ export type UserAdminRow = {
   calendarSchedulesEnabled: boolean;
   calendarId: string | null;
   calendarName: string | null;
+  // Per-user opt-in for Marketing (mail to a separate address list).
+  marketingEnabled: boolean;
   // v0.1.67 — per-user opt-in for Campaigns (bulk mail).
   campaignsEnabled: boolean;
   // v0.0.59 — per-user opt-in for the Adsolut Orders feature.
@@ -95,6 +97,7 @@ export type FeatureFlagsUpdate = Partial<{
   calendarPlanningEnabled: boolean;
   calendarSchedulesEnabled: boolean;
   campaignsEnabled: boolean;
+  marketingEnabled: boolean;
   /// Empty string clears (default calendar).
   calendarId: string;
   calendarName: string;

@@ -26,6 +26,8 @@ export type AuthUserPayload = {
   calendarSchedulesEnabled: boolean;
   // v0.1.67 — Campaigns (bulk mail); server-enforced flag.
   campaignsEnabled: boolean;
+  // Marketing (separate address list); server-enforced flag.
+  marketingEnabled: boolean;
   adsolutOrdersEnabled: boolean;
   statisticsRead: boolean;
   statisticsWrite: boolean;

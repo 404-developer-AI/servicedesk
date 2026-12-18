@@ -23,13 +23,13 @@ public sealed class ClaudeSummaryTests
     [Fact]
     public void Code_fence_around_the_output_is_unwrapped()
     {
-        Assert.Equal("**A:**\n\n- one", ClaudeAssistService.StripCodeFence("```markdown\n**A:**\n\n- one\n```"));
+        Assert.Equal("**A:**\n\n- one", ClaudeCallRunner.StripCodeFence("```markdown\n**A:**\n\n- one\n```"));
     }
 
     [Fact]
     public void Unfenced_output_is_left_alone()
     {
-        Assert.Equal("**A:**\n\n- one", ClaudeAssistService.StripCodeFence("  **A:**\n\n- one  "));
+        Assert.Equal("**A:**\n\n- one", ClaudeCallRunner.StripCodeFence("  **A:**\n\n- one  "));
     }
 
     [Fact]

@@ -23,6 +23,9 @@ public sealed partial class UserService
     public Task<bool> GetCampaignsEnabledAsync(Guid userId, CancellationToken ct = default)
         => ReadFlagAsync("SELECT campaigns_enabled FROM users WHERE id = @id AND is_active = TRUE", userId, ct);
 
+    public Task<bool> GetMarketingEnabledAsync(Guid userId, CancellationToken ct = default)
+        => ReadFlagAsync("SELECT marketing_enabled FROM users WHERE id = @id AND is_active = TRUE", userId, ct);
+
     public Task<bool> GetCustomerHoursEnabledAsync(Guid userId, CancellationToken ct = default)
         => ReadFlagAsync("SELECT customer_hours_enabled FROM users WHERE id = @id AND is_active = TRUE", userId, ct);
 

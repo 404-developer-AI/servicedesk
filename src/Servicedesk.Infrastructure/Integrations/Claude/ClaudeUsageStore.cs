@@ -99,7 +99,9 @@ public sealed class ClaudeUsageStore : IClaudeUsageStore
                     COALESCE(SUM(l.cost_micro_eur) FILTER (WHERE l.feature = 'status'), 0)::bigint   AS StatusSpendMicroEur,
                     COUNT(*) FILTER (WHERE l.feature = 'status' AND l.outcome <> 'blocked')::int      AS StatusCalls,
                     COALESCE(SUM(l.cost_micro_eur) FILTER (WHERE l.feature = 'kbchat'), 0)::bigint   AS KbChatSpendMicroEur,
-                    COUNT(*) FILTER (WHERE l.feature = 'kbchat' AND l.outcome <> 'blocked')::int      AS KbChatCalls
+                    COUNT(*) FILTER (WHERE l.feature = 'kbchat' AND l.outcome <> 'blocked')::int      AS KbChatCalls,
+                    COALESCE(SUM(l.cost_micro_eur) FILTER (WHERE l.feature = 'marketing'), 0)::bigint AS MarketingSpendMicroEur,
+                    COUNT(*) FILTER (WHERE l.feature = 'marketing' AND l.outcome <> 'blocked')::int   AS MarketingCalls
               FROM users u
               LEFT JOIN claude_usage_log l
                      ON l.user_id = u.id AND l.utc >= @monthStart

@@ -7,7 +7,7 @@ using Servicedesk.Infrastructure.Settings;
 
 namespace Servicedesk.Infrastructure.Mail.Graph;
 
-public sealed class GraphMailClient : IGraphMailClient
+public sealed partial class GraphMailClient : IGraphMailClient
 {
     private static readonly string[] Scopes = ["https://graph.microsoft.com/.default"];
     private static readonly string[] MessageSelect =

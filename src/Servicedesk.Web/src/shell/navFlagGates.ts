@@ -25,6 +25,8 @@ export const NAV_FLAG_GATES: Record<string, (user: AuthUser | null | undefined) 
   "/order-management": (u) => !!u?.orderManagementEnabled,
   // v0.1.67 — Campaigns (bulk mail).
   "/campaigns": (u) => !!u?.campaignsEnabled,
+  // Marketing (separate address list).
+  "/marketing": (u) => !!u?.marketingEnabled,
   // v0.1.67 (phase 3) — the Maintenance planner shares the Campaigns flag.
   "/maintenance": (u) => !!u?.campaignsEnabled,
   // Calendar schedules (recurring weekly Outlook appointments).

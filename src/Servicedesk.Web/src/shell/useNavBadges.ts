@@ -3,6 +3,7 @@ import { useAuth } from "@/auth/authStore";
 import { timesheetCommentsApi } from "@/lib/timesheet-api";
 import { backofficeFormKeys, backofficeFormsApi } from "@/lib/backoffice-forms-api";
 import { campaignKeys, campaignsApi } from "@/lib/campaigns-api";
+import { marketingMailingKeys, marketingMailingsApi } from "@/lib/marketing-mailings-api";
 
 /// The nav entries that show a red dot. Each source is only fetched for the
 /// users who can open the page, and kept fresh by its shell-level push.
@@ -39,9 +40,21 @@ export function useNavBadges(): string[] {
     refetchOnWindowFocus: true,
   });
 
+  // Marketing — answers to review and mailings that were paused by themselves.
+  const { data: marketingStatus } = useQuery({
+    queryKey: marketingMailingKeys.status(),
+    queryFn: marketingMailingsApi.status,
+    enabled: !!user?.marketingEnabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const marketingWaiting = (marketingStatus?.review ?? 0) + (marketingStatus?.paused ?? 0);
+
   return [
     ...(hasTimesheet && (tsCommentsUnread?.count ?? 0) > 0 ? ["/timesheet"] : []),
     ...(user?.backofficeFormsEnabled && (boCounts?.ready ?? 0) > 0 ? ["/backoffice-forms"] : []),
     ...(user?.campaignsEnabled && (campaignAttention?.total ?? 0) > 0 ? ["/campaigns"] : []),
+    ...(user?.marketingEnabled && marketingWaiting > 0 ? ["/marketing"] : []),
   ];
 }

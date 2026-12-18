@@ -148,7 +148,7 @@ public static class DependencyInjection
         services.AddHostedService<ActivityListenerWorker>();
 
         Calendar.CalendarServices.AddCalendarServices(services);
-        Campaigns.CampaignServices.AddCampaignServices(services);
+        Marketing.MarketingServices.AddMarketingServices(Campaigns.CampaignServices.AddCampaignServices(services));
         services.AddHostedService<ActivityRetentionWorker>();
         services.AddSingleton<IRetentionHealth, RetentionHealth>();
         services.AddHostedService<RetentionWorker>();
@@ -275,20 +275,7 @@ public static class DependencyInjection
             });
         services.AddHostedService<TelavoxPollingWorker>();
 
-        // Claude AI ticket-assist integration. One install-wide Anthropic API
-        // key (protected_secrets); a single, tool-free Messages API call per
-        // "AI proposal" action, strictly scoped to the one ticket. Per-agent
-        // monthly euro budget enforced before each call; usage/cost logged to
-        // claude_usage_log. No background worker — the feature is request-driven.
-        services.AddSingleton<Servicedesk.Infrastructure.Integrations.Claude.IClaudeApiClient, Servicedesk.Infrastructure.Integrations.Claude.ClaudeApiClient>();
-        services.AddSingleton<Servicedesk.Infrastructure.Integrations.Claude.IClaudeUsageStore, Servicedesk.Infrastructure.Integrations.Claude.ClaudeUsageStore>();
-        services.AddSingleton<Servicedesk.Infrastructure.Integrations.Claude.IClaudeAssistService, Servicedesk.Infrastructure.Integrations.Claude.ClaudeAssistService>();
-        // KB chat assistant (v0.0.86): the agent-facing floating chat. Shares
-        // the API key, ZDR gate, per-agent budget, pricing and usage log; uses
-        // a single auth-scoped KB search tool (no internet, no other tool).
-        // Request-driven, no background worker.
-        services.AddSingleton<Servicedesk.Infrastructure.Integrations.Claude.IKbChatService, Servicedesk.Infrastructure.Integrations.Claude.KbChatService>();
-        services.AddHttpClient(Servicedesk.Infrastructure.Integrations.Claude.ClaudeApiClient.HttpClientName);
+        Integrations.Claude.ClaudeServices.AddClaudeServices(services);
 
         // Zammad migration link (v0.0.41). One install-wide HTTP token +
         // base URL; no background worker in fase 1 — the integration is

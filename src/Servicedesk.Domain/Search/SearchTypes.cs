@@ -60,6 +60,14 @@ public static class SearchSourceKind
     // hit -> /schedules with that template or week opened.
     // calendar_schedules_enabled holders only.
     public const string CalendarSchedules = "calendar-schedules";
+    // Marketing addresses (the separate mailing list, not contacts);
+    // hit -> /marketing with the address opened. marketing_enabled only.
+    public const string MarketingSubscribers = "marketing-subscribers";
+    // Marketing mail templates; hit -> /marketing/templates/{id}.
+    // marketing_enabled only.
+    public const string MarketingTemplates = "marketing-templates";
+    public const string MarketingMailings = "marketing-mailings";
+    public const string MarketingForms = "marketing-forms";
 }
 
 /// Per-user feature flags that gate availability of certain search sources.
@@ -104,6 +112,9 @@ public static class SearchFeature
 
     /// Gates the Calendar schedules source (calendar_schedules_enabled).
     public const string CalendarSchedules = "calendarSchedules";
+
+    /// Gates the Marketing sources: addresses and templates (marketing_enabled).
+    public const string Marketing = "marketing";
 }
 
 /// Sort order for the full-page search. Parsed from the `sort` query param

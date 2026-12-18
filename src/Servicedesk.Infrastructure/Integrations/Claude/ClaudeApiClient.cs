@@ -46,7 +46,8 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         string auditEventType,
         string model,
         string effort,
-        CancellationToken ct)
+        CancellationToken ct,
+        JsonObject? outputSchema = null)
     {
         var apiKey = await _secrets.GetAsync(ProtectedSecretKeys.ClaudeApiKey, ct);
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -62,7 +63,7 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         var maxTokens = Math.Clamp(await _settings.GetAsync<int>(SettingKeys.Claude.MaxTokens, ct), 256, 8192);
         var timeoutSeconds = Math.Clamp(await _settings.GetAsync<int>(SettingKeys.Claude.RequestTimeoutSeconds, ct), 10, 600);
 
-        var body = BuildRequestBody(model, systemPrompt, userText, images, maxTokens, effort);
+        var body = BuildRequestBody(model, systemPrompt, userText, images, maxTokens, effort, outputSchema);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Add("x-api-key", apiKey);
@@ -373,13 +374,14 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         static JsonObject Ephemeral() => new() { ["type"] = "ephemeral" };
     }
 
-    private static JsonObject BuildRequestBody(
+    internal static JsonObject BuildRequestBody(
         string model,
         string systemPrompt,
         string userText,
         IReadOnlyList<ClaudeImageInput> images,
         int maxTokens,
-        string effort)
+        string effort,
+        JsonObject? outputSchema = null)
     {
         var content = new JsonArray
         {
@@ -416,6 +418,11 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         if (effort is "low" or "medium" or "high" && ModelSupportsEffort(model))
         {
             body["output_config"] = new JsonObject { ["effort"] = effort };
+        }
+        if (outputSchema is not null)
+        {
+            if (body["output_config"] is not JsonObject config) body["output_config"] = config = new JsonObject();
+            config["format"] = new JsonObject { ["type"] = "json_schema", ["schema"] = outputSchema };
         }
 
         return body;

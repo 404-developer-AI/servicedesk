@@ -1,5 +1,5 @@
 import { useSecretMutations } from "@/hooks/useSecretMutations";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,7 +13,6 @@ import {
   KeyRound,
   ListChecks,
   MessageCircleQuestion,
-  RotateCcw,
   Settings2,
   Trash2,
   Users,
@@ -28,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingField } from "@/components/settings/SettingField";
+import { TextAreaSettingField } from "@/components/settings/TextAreaSettingField";
 import { cn } from "@/lib/utils";
 import { findEntry } from "@/components/settings/settingEntries";
 
@@ -82,108 +82,6 @@ function FieldOrSkeleton({
     );
   }
   return <SettingField entry={entry} queryKey={queryKey} label={label} hint={hint} />;
-}
-
-/// Full-width multi-line editor for long text settings (the summary template
-/// and its prompt) — the shared SettingField is a single-line input, which
-/// would flatten the template's line breaks. Saves on blur, Reset restores the
-/// registered default.
-function TextAreaSettingField({
-  entry,
-  label,
-  hint,
-  rows,
-  mono,
-}: {
-  entry: SettingEntry | undefined;
-  label: string;
-  hint: string;
-  rows: number;
-  mono?: boolean;
-}) {
-  const qc = useQueryClient();
-  const [draft, setDraft] = useState(entry?.value ?? "");
-  useEffect(() => setDraft(entry?.value ?? ""), [entry?.value]);
-
-  const save = useMutation({
-    mutationFn: (value: string) => settingsApi.update(entry!.key, value),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: SETTINGS_QK });
-      toast.success(`${label} updated`);
-    },
-    onError: () => {
-      toast.error(`Failed to update ${label}`);
-      setDraft(entry?.value ?? "");
-    },
-  });
-
-  if (!entry) {
-    return (
-      <div className="flex items-center justify-between gap-4 py-3 text-xs text-muted-foreground/60">
-        <span>{label}</span>
-        <span className="italic">missing</span>
-      </div>
-    );
-  }
-
-  const commit = (next: string) => {
-    if (next === entry.value) return;
-    if (next.trim().length === 0) {
-      toast.error(`${label} cannot be empty`);
-      setDraft(entry.value);
-      return;
-    }
-    save.mutate(next);
-  };
-
-  const isModified = entry.value !== entry.defaultValue;
-
-  return (
-    <div className="border-b border-glass py-3 last:border-b-0">
-      <div className="mb-2 flex items-start justify-between gap-4">
-        <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium text-foreground">{label}</p>
-          <p className="max-w-2xl text-xs text-muted-foreground/70">{hint}</p>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground/40">
-            {entry.key}
-          </p>
-        </div>
-        {isModified && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 shrink-0 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            disabled={save.isPending}
-            onClick={() => {
-              setDraft(entry.defaultValue);
-              commit(entry.defaultValue);
-            }}
-          >
-            <RotateCcw className="h-3 w-3" />
-            Reset to default
-          </Button>
-        )}
-      </div>
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => commit(draft)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setDraft(entry.value);
-            e.currentTarget.blur();
-          }
-        }}
-        rows={rows}
-        spellCheck={!mono}
-        disabled={save.isPending}
-        className={cn(
-          "w-full resize-y rounded-md border border-glass bg-glass px-3 py-2 text-sm text-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-          mono && "font-mono text-[13px] leading-relaxed",
-        )}
-      />
-    </div>
-  );
 }
 
 function microEurToDisplay(microEur: number): string {
@@ -428,14 +326,14 @@ export function ClaudeIntegrationPage() {
           </div>
         ) : (
           <>
-            <TextAreaSettingField
+            <TextAreaSettingField queryKey={SETTINGS_QK}
               entry={findEntry(settingsList.data, "Claude.SummaryTemplate")}
               label="Summary template"
               hint="Use **bold** lines as section headings with '- ' bullets underneath. The AI keeps headings, order and formatting exactly as written and only fills in the bullets — add or remove a section here to change every future summary."
               rows={14}
               mono
             />
-            <TextAreaSettingField
+            <TextAreaSettingField queryKey={SETTINGS_QK}
               entry={findEntry(settingsList.data, "Claude.SummarySystemPrompt")}
               label="Summary instructions"
               hint="Prompt sent before the template: customer-facing tone, compact bullets, strict template fidelity, and no internal or sensitive details copied from internal notes. The template is appended automatically; ticket content is always sent as data."
@@ -478,14 +376,14 @@ export function ClaudeIntegrationPage() {
           </div>
         ) : (
           <>
-            <TextAreaSettingField
+            <TextAreaSettingField queryKey={SETTINGS_QK}
               entry={findEntry(settingsList.data, "Claude.StatusTemplate")}
               label="Status update template"
               hint="Use **bold** lines as section headings with '- ' bullets underneath. The AI keeps headings, order and formatting exactly as written and only fills in the bullets."
               rows={12}
               mono
             />
-            <TextAreaSettingField
+            <TextAreaSettingField queryKey={SETTINGS_QK}
               entry={findEntry(settingsList.data, "Claude.StatusSystemPrompt")}
               label="Status update instructions"
               hint="Prompt sent before the template: an internal brief for a colleague (names and internal notes allowed, secrets never), compact bullets that keep every fact needed to continue the work. The template is appended automatically; ticket content is always sent as data."
@@ -686,7 +584,7 @@ export function ClaudeIntegrationPage() {
               label="Fallback output price (cents per million tokens)"
               hint="Used for cost tracking only, when the model has no line in the model price list."
             />
-            <TextAreaSettingField
+            <TextAreaSettingField queryKey={SETTINGS_QK}
               entry={findEntry(settingsList.data, "Claude.ModelPrices")}
               label="Model price list"
               hint="One model per line as 'model = input / output' in euro cents per million tokens (Anthropic lists USD; enter the EUR equivalent). Every AI call is costed with the price of the model that answered; the longest matching model prefix wins. When you switch a feature to a new model, add its line here."
@@ -772,6 +670,7 @@ function UsageTable({
             <th className="pb-2 pr-4 font-medium text-right">Summaries</th>
             <th className="pb-2 pr-4 font-medium text-right">Status updates</th>
             <th className="pb-2 pr-4 font-medium text-right">KB chat</th>
+            <th className="pb-2 pr-4 font-medium text-right">Marketing</th>
             <th className="pb-2 font-medium text-right">Monthly budget (€)</th>
           </tr>
         </thead>
@@ -861,6 +760,7 @@ function UsageRow({
       <FeatureUsageCell calls={agent.summaryCalls} spendMicroEur={agent.summarySpendMicroEur} />
       <FeatureUsageCell calls={agent.statusCalls} spendMicroEur={agent.statusSpendMicroEur} />
       <FeatureUsageCell calls={agent.kbChatCalls} spendMicroEur={agent.kbChatSpendMicroEur} />
+      <FeatureUsageCell calls={agent.marketingCalls} spendMicroEur={agent.marketingSpendMicroEur} />
       <td className="py-3 text-right">
         <div className="inline-flex items-center gap-1.5">
           <Input

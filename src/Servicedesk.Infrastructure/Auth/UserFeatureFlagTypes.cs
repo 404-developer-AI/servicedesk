@@ -56,6 +56,9 @@ public sealed record UserFeatureFlags(
 
     /// v0.1.70 — Insights → Customer hours.
     public bool CustomerHoursEnabled { get; init; }
+
+    /// Marketing (mail to a separate address list).
+    public bool MarketingEnabled { get; init; }
 }
 
 public readonly record struct TimesheetFlags(bool Enabled, bool Manager)
