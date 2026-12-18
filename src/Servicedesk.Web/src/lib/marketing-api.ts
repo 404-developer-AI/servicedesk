@@ -179,8 +179,27 @@ export function addressQuery(f: AddressFilter): string {
   return p.toString();
 }
 
+/// The company look new mails start with.
+export interface MarketingBrand {
+  logoImageId: string | null;
+  logoOnDark: boolean;
+  logoAlt: string;
+  accentColor: string;
+  darkColor: string;
+  textColor: string;
+  backgroundColor: string;
+}
+
+export interface MarketingConfig {
+  importMaxRows: number;
+  importMaxFileMb: number;
+  maxImagesKb: number;
+  aiReady: boolean;
+  brand: MarketingBrand;
+}
+
 export const marketingApi = {
-  config: () => request<{ importMaxRows: number; importMaxFileMb: number; maxImagesKb: number; aiReady: boolean }>("GET", `${base}/config`),
+  config: () => request<MarketingConfig>("GET", `${base}/config`),
 
   addresses: (f: AddressFilter) => request<Paged<MarketingAddress>>("GET", `${base}/addresses?${addressQuery(f)}`),
   address: (id: string) => request<MarketingAddress>("GET", `${base}/addresses/${enc(id)}`),
@@ -218,6 +237,12 @@ export const marketingApi = {
   runImport: (file: File, options: ImportOptions) => request<ImportReport>("POST", `${base}/import`, importForm(file, options)),
 
   sendTestMail: (email: string) => request<void>("POST", "/api/admin/marketing/test-mail", { email }),
+  logoUrl: "/api/admin/marketing/logo",
+  uploadLogo: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ id: string }>("POST", "/api/admin/marketing/logo", form);
+  },
 };
 
 /// The unsubscribe page. No session: the token in the URL is the credential.

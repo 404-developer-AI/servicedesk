@@ -1,3 +1,4 @@
+import type { MarketingBrand } from "@/lib/marketing-api";
 import type {
   MailAiItem, MailAiResult, MailBlock, MailBlockType, MailContent, MailDesign,
 } from "@/lib/marketing-templates-api";
@@ -6,8 +7,13 @@ import type {
 /// of an AI answer.
 
 export const BLOCK_LABELS: Record<MailBlockType, string> = {
+  header: "Header",
   heading: "Heading",
   text: "Text",
+  callout: "Highlighted message",
+  facts: "Key facts",
+  steps: "Steps",
+  columns: "Columns",
   image: "Image",
   imageText: "Image with text",
   button: "Button",
@@ -17,6 +23,7 @@ export const BLOCK_LABELS: Record<MailBlockType, string> = {
 };
 
 export const MAX_BLOCKS = 60;
+export const MAX_ITEMS: Partial<Record<MailBlockType, number>> = { facts: 4, steps: 8, columns: 3 };
 
 /// The part after | is used for addresses where the field is empty.
 export const MAIL_TOKENS = [
@@ -29,8 +36,13 @@ export const MAIL_TOKENS = [
 const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 
 const DEFAULTS: Record<MailBlockType, Omit<MailBlock, "id" | "type">> = {
+  header: { text: "", note: "", alt: "", align: "left", size: 180 },
   heading: { text: "", align: "left" },
   text: { html: "" },
+  callout: { text: "", html: "" },
+  facts: { items: [{}, {}] },
+  steps: { items: [{}, {}, {}] },
+  columns: { items: [{}, {}] },
   image: { alt: "", url: "", align: "center", size: 100 },
   imageText: { alt: "", html: "", side: "left" },
   button: { text: "", url: "", align: "left" },
@@ -43,6 +55,23 @@ export function newBlock(type: MailBlockType, values: Partial<MailBlock> = {}): 
   return { ...DEFAULTS[type], ...values, id: newId(), type };
 }
 
+/// A header with the company logo.
+export function newHeader(brand: MarketingBrand | undefined, values: Partial<MailBlock> = {}): MailBlock {
+  const logo: Partial<MailBlock> = brand?.logoImageId
+    ? { imageId: brand.logoImageId, alt: brand.logoAlt, ...(brand.logoOnDark ? { variant: "inside" as const } : {}) } : {};
+  return newBlock("header", { ...logo, ...values });
+}
+
+type Colors = Omit<MailDesign, "blocks">;
+
+export const DEFAULT_COLORS: Required<Colors> = { accentColor: "#007a87", darkColor: "#1f2933", textColor: "#1f2933", backgroundColor: "#f2f4f5" };
+
+export function brandColors(brand: MarketingBrand | undefined): Required<Colors> {
+  return brand
+    ? { accentColor: brand.accentColor, darkColor: brand.darkColor, textColor: brand.textColor, backgroundColor: brand.backgroundColor }
+    : DEFAULT_COLORS;
+}
+
 export function insertAfter(blocks: MailBlock[], afterId: string | null, added: MailBlock[]): MailBlock[] {
   const at = blocks.findIndex((b) => b.id === afterId);
   return at < 0 ? [...blocks, ...added] : [...blocks.slice(0, at + 1), ...added, ...blocks.slice(at + 1)];
@@ -51,6 +80,7 @@ export function insertAfter(blocks: MailBlock[], afterId: string | null, added: 
 /// One line that tells blocks apart in the list.
 export function blockSummary(b: MailBlock): string {
   if (b.type === "spacer") return `${b.size} px`;
+  if (b.items) return b.items.map((i) => i.title || i.text).filter(Boolean).join(" · ");
   const words = b.text || new DOMParser().parseFromString((b.html ?? "").replaceAll("><", "> <"), "text/html").body.textContent || b.alt || "";
   return words.replace(/\s+/g, " ").trim();
 }
@@ -82,15 +112,25 @@ export function copyName(name: string, taken: string[]): string {
 
 // ---- AI ---------------------------------------------------------------------
 
-const KIND = { heading: "heading", text: "text", imageText: "text", button: "button", ticket: "button" } as const;
+/// Every text in a block the AI may work on. A part of a block that holds
+/// several has its own id: "<block>:<field>" or "<block>:<item>:<field>".
+function textsOf(b: MailBlock): MailAiItem[] {
+  const line = (field: "text" | "note", kind: MailAiItem["kind"], id = `${b.id}:${field}`): MailAiItem => ({ id, kind, text: b[field] ?? "" });
+  const html: MailAiItem = { id: b.id, kind: "text", text: b.html ?? "" };
+  switch (b.type) {
+    case "heading": return [line("text", "heading", b.id)];
+    case "button": case "ticket": return [line("text", "button", b.id)];
+    case "text": case "imageText": return [html];
+    case "header": return [line("text", "heading"), line("note", "heading")];
+    case "callout": return [line("text", "heading"), html];
+    default: return (b.items ?? []).flatMap((item, i) => (["title", "text"] as const)
+      .map((field) => ({ id: `${b.id}:${i}:${field}`, kind: "heading" as const, text: item[field] ?? "" })));
+  }
+}
 
-/// The texts the AI may work on. Links, images and layout stay out of it.
+/// The texts of the mail. Links, images and layout stay out of it.
 export function aiItems(design: MailDesign): MailAiItem[] {
-  return design.blocks.flatMap((b) => {
-    const kind = KIND[b.type as keyof typeof KIND];
-    const text = kind === "text" ? b.html : b.text;
-    return kind && text ? [{ id: b.id, kind, text }] : [];
-  });
+  return design.blocks.flatMap(textsOf).filter((i) => i.text);
 }
 
 /// Puts accepted texts back in their own blocks.
@@ -103,23 +143,26 @@ export function applyAiTexts(content: MailContent, result: MailAiResult): MailCo
     design: {
       ...content.design,
       blocks: content.design.blocks.map((b) => {
-        const item = byId.get(b.id);
-        if (!item) return b;
-        return item.kind === "text" ? { ...b, html: item.text } : { ...b, text: item.text };
+        const next = { ...b };
+        const own = byId.get(b.id);
+        if (own) next[own.kind === "text" ? "html" : "text"] = own.text;
+        for (const field of ["text", "note"] as const) next[field] = byId.get(`${b.id}:${field}`)?.text ?? next[field];
+        if (b.items) next.items = b.items.map((item, i) => ({
+          ...item,
+          title: byId.get(`${b.id}:${i}:title`)?.text ?? item.title,
+          text: byId.get(`${b.id}:${i}:text`)?.text ?? item.text,
+        }));
+        return next;
       }),
     },
   };
 }
 
-/// A newly written mail: its texts become new blocks.
-export function applyAiMail(content: MailContent, result: MailAiResult, replace: boolean): MailContent {
-  const added = result.items.map((i) => newBlock(i.kind, i.kind === "text" ? { html: i.text } : { text: i.text }));
-  return {
-    ...content,
-    subject: replace || !content.subject ? result.subject : content.subject,
-    preheader: replace || !content.preheader ? result.preheader : content.preheader,
-    design: { ...content.design, blocks: replace ? added : [...content.design.blocks, ...added].slice(0, MAX_BLOCKS) },
-  };
+/// The mail the AI designs from. Colours nobody chose yet give way to the
+/// company colours.
+export function designBasis(content: MailContent, brand: MarketingBrand | undefined): MailContent {
+  const untouched = content.design.accentColor === DEFAULT_COLORS.accentColor;
+  return untouched ? { ...content, design: { ...content.design, ...brandColors(brand) } } : content;
 }
 
 // ---- starting points --------------------------------------------------------
@@ -128,15 +171,16 @@ export interface Starter {
   id: string;
   title: string;
   hint: string;
+  /// The header is added to these.
+  heading: string;
   blocks: () => MailBlock[];
 }
 
 export const STARTERS: Starter[] = [
-  { id: "blank", title: "Empty", hint: "Start from nothing", blocks: () => [newBlock("heading"), newBlock("text")] },
+  { id: "blank", title: "Empty", hint: "Start from nothing", heading: "", blocks: () => [newBlock("text")] },
   {
-    id: "newsletter", title: "Newsletter", hint: "Introduction, two items and a button",
+    id: "newsletter", title: "Newsletter", hint: "Introduction, two items and a button", heading: "Our news this month",
     blocks: () => [
-      newBlock("heading", { text: "Our news this month" }),
       newBlock("text", { html: "<p>Dear {{first_name|customer}},</p><p>Write a short introduction here.</p>" }),
       newBlock("divider"),
       newBlock("imageText", { html: "<p><strong>First item</strong></p><p>What is new, and why it matters to the reader.</p>" }),
@@ -145,28 +189,29 @@ export const STARTERS: Starter[] = [
     ],
   },
   {
-    id: "announcement", title: "Announcement", hint: "One message with one action",
+    id: "announcement", title: "Announcement", hint: "One message with one action", heading: "What you announce",
     blocks: () => [
       newBlock("image"),
-      newBlock("heading", { text: "What you announce" }),
       newBlock("text", { html: "<p>Dear {{first_name|customer}},</p><p>Say what changes, from when, and what the reader gets from it.</p>" }),
+      newBlock("facts", { items: [{ title: "1 March", text: "Starts on" }, { title: "Free", text: "For customers" }] }),
       newBlock("button", { text: "Discover more" }),
     ],
   },
   {
-    id: "security", title: "Security notice", hint: "What happened and what to do now",
+    id: "security", title: "Security notice", hint: "What happened and what to do now", heading: "Important security notice",
     blocks: () => [
-      newBlock("heading", { text: "Important security notice" }),
       newBlock("text", { html: "<p>Dear {{first_name|customer}},</p><p>Say in one sentence what is wrong and who it affects.</p>" }),
-      newBlock("heading", { text: "What you need to do" }),
-      newBlock("text", { html: "<ol><li><p>First step</p></li><li><p>Second step</p></li></ol><p>Questions? Reply to this mail.</p>" }),
+      newBlock("callout", { text: "Who is affected", html: "<p>Say who has to act, and before when.</p>" }),
+      newBlock("heading", { text: "What you need to do", variant: "accent" }),
+      newBlock("steps", { items: [{ title: "First step", text: "What to do." }, { title: "Second step", text: "What to do next." }] }),
+      newBlock("text", { html: "<p>Questions? Reply to this mail.</p>" }),
     ],
   },
 ];
 
-export function newContent(starter: Starter): MailContent {
+export function newContent(starter: Starter, brand?: MarketingBrand): MailContent {
   return {
     subject: "", preheader: "", categoryId: null,
-    design: { accentColor: "#007a87", backgroundColor: "#f2f4f5", blocks: starter.blocks() },
+    design: { ...brandColors(brand), blocks: [newHeader(brand, { text: starter.heading }), ...starter.blocks()] },
   };
 }

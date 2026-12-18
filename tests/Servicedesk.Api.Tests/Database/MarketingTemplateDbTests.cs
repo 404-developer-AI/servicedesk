@@ -70,6 +70,36 @@ public sealed class MarketingTemplateDbTests
     }
 
     [PostgresFact]
+    public async Task The_library_shows_a_picture_once_and_never_other_attachments()
+    {
+        var hash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        await Templates.AddImageAsync(hash, 2048, "image/png", "first.png", default);
+        await Templates.AddImageAsync(hash, 2048, "image/png", "again.png", default);
+        var otherHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        await new AttachmentRepository(_db.DataSource).CreateForComposeTemplateImageAsync(
+            new NewComposeTemplateImage(otherHash, 2048, "image/png", "b.png"), default);
+
+        var all = await Templates.ListImagesAsync(1000, default);
+        Assert.Single(all, i => i.ContentHash == hash);
+        Assert.DoesNotContain(all, i => i.ContentHash == otherHash);
+        Assert.Single(await Templates.ListImagesAsync(1, default));
+    }
+
+    [PostgresFact]
+    public async Task Icons_show_in_the_preview_and_travel_inside_the_mail()
+    {
+        var content = Content(null, new MarketingBlock("s", "steps", Items: [new("calendar", "Plan", "We plan it"), new("calendar", "Again", "")]));
+        var icon = MarketingIcons.Id("calendar", "#007a87");
+        var preview = await Composer().PreviewAsync(content, MarketingRecipient.Sample, default);
+        Assert.Contains($"/api/marketing/images/{icon}", preview.Html);
+
+        var sender = new MarketingSender("news@example.com", "Example", "https://desk.example.com");
+        var mail = Encoding.ASCII.GetString(await Composer().ComposeAsync(content, sender,
+            MarketingRecipient.Sample with { Email = $"{Unique("m")}@example.com" }, "", null, default));
+        Assert.Equal(1, mail.Split($"Content-ID: <{icon:N}@marketing>").Length - 1);
+    }
+
+    [PostgresFact]
     public async Task Checks_stop_an_unfinished_mail_and_only_advise_on_the_rest()
     {
         var image = await Templates.AddImageAsync(new string('c', 64), 300 * 1024, "image/png", "c.png", default);

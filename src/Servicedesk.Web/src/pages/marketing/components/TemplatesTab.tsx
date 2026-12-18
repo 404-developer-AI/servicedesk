@@ -72,7 +72,8 @@ function NewTemplateDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [name, setName] = React.useState("");
   const [starter, setStarter] = React.useState(STARTERS[0]);
-  const create = useMarketingMutation(() => marketingTemplatesApi.create(name.trim(), newContent(starter)), {
+  const config = useQuery({ queryKey: marketingKeys.config(), queryFn: marketingApi.config });
+  const create = useMarketingMutation(() => marketingTemplatesApi.create(name.trim(), newContent(starter, config.data?.brand)), {
     failure: "Could not create the template.",
     onDone: ({ id }) => void navigate({ to: "/marketing/templates/$templateId", params: { templateId: id } }),
   });
@@ -83,7 +84,7 @@ function NewTemplateDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>New template</DialogTitle>
           <DialogDescription>The name is only for you and your colleagues.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !create.isPending) create.mutate(undefined); }}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !config.isPending && !create.isPending) create.mutate(undefined); }}>
           <Field label="Name" htmlFor="sd-mk-tpl-name"><Input id="sd-mk-tpl-name" autoFocus value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></Field>
           <div role="group" aria-label="Start with" className="grid grid-cols-2 gap-2">
             {STARTERS.map((s) => (
@@ -97,7 +98,7 @@ function NewTemplateDialog({ onClose }: { onClose: () => void }) {
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim() || create.isPending}>Create and design</Button>
+            <Button type="submit" disabled={!name.trim() || config.isPending || create.isPending}>Create and design</Button>
           </DialogFooter>
         </form>
       </DialogContent>

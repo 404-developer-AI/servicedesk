@@ -47,7 +47,8 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         string model,
         string effort,
         CancellationToken ct,
-        JsonObject? outputSchema = null)
+        JsonObject? outputSchema = null,
+        int? minTokens = null)
     {
         var apiKey = await _secrets.GetAsync(ProtectedSecretKeys.ClaudeApiKey, ct);
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -62,6 +63,12 @@ public sealed class ClaudeApiClient : IClaudeApiClient
         effort = effort.Trim().ToLowerInvariant();
         var maxTokens = Math.Clamp(await _settings.GetAsync<int>(SettingKeys.Claude.MaxTokens, ct), 256, 8192);
         var timeoutSeconds = Math.Clamp(await _settings.GetAsync<int>(SettingKeys.Claude.RequestTimeoutSeconds, ct), 10, 600);
+
+        if (minTokens is { } min)
+        {
+            maxTokens = Math.Clamp(Math.Max(maxTokens, min), 256, 8192);
+            timeoutSeconds = Math.Max(timeoutSeconds, 180);
+        }
 
         var body = BuildRequestBody(model, systemPrompt, userText, images, maxTokens, effort, outputSchema);
 

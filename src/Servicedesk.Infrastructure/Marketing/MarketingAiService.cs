@@ -10,12 +10,13 @@ namespace Servicedesk.Infrastructure.Marketing;
 
 public static class MarketingAiTasks
 {
-    public const string Write = "write";
+    /// A block may hold several texts (the items of a list of steps).
+    public const int MaxItems = 300;
     public const string Improve = "improve";
     public const string Shorten = "shorten";
     public const string Translate = "translate";
     public const string Subjects = "subjects";
-    public static readonly IReadOnlySet<string> All = new HashSet<string> { Write, Improve, Shorten, Translate, Subjects };
+    public static readonly IReadOnlySet<string> All = new HashSet<string> { Improve, Shorten, Translate, Subjects };
 }
 
 /// A piece of text of the mail: kind heading, text (HTML) or button.
@@ -26,7 +27,8 @@ public sealed record MarketingAiRequest(
 
 public sealed record MarketingAiText(string Subject, string Preheader, IReadOnlyList<MarketingAiItem> Items, IReadOnlyList<string> Subjects);
 
-/// AI help in the mail designer. It gets the texts of the mail and what the
+/// AI help with the texts of a mail; <see cref="IMarketingAiDesigner"/> makes a
+/// whole mail. It gets the texts of the mail and what the
 /// user typed, nothing else: no addresses, names, tags or segments.
 public interface IMarketingAiService
 {
@@ -48,7 +50,7 @@ public sealed partial class MarketingAiService : IMarketingAiService
         - Write plainly and concretely. No hype, no false urgency, no all capitals, at most one exclamation mark in the mail, no emoji unless the text already has them.
         - Items of kind "text" are HTML with only <p>, <br>, <strong>, <em>, <u>, <ul>, <ol>, <li> and <a href>. Keep existing links with the same href, add no new ones. Items of kind "heading" and "button" are plain text on one line; a button has at most five words.
         - A subject has at most 60 characters, a preview text (preheader) at most 100 and it does not repeat the subject.
-        - Return every item you were given with the same id and kind, unless the task says to write new items. Use an empty string or empty list for what the task does not ask for.
+        - Return every item you were given with the same id and kind. Use an empty string or empty list for what the task does not ask for.
         """;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -88,19 +90,15 @@ public sealed partial class MarketingAiService : IMarketingAiService
     {
         var task = r.Task switch
         {
-            MarketingAiTasks.Write => "Write a complete mail from the briefing below: subject, preheader and 3 to 8 new items in reading order "
-                + "(ids n1, n2, …), starting with a heading. Add at most one button item, only when the briefing asks the reader to do something.",
             MarketingAiTasks.Shorten => "Make the texts clearly shorter without losing a fact the reader needs.",
             MarketingAiTasks.Translate => $"Translate all texts to {r.Language}. Translate the fallback text inside a placeholder too, but not its name.",
             MarketingAiTasks.Subjects => "Suggest 5 different subject lines for this mail in \"subjects\". Leave the items empty.",
             _ => "Improve the texts: clearer, better structured, correct spelling, and a clear next step for the reader.",
         };
-        var language = r.Task == MarketingAiTasks.Translate || r.Language.Length == 0
-            ? r.Task == MarketingAiTasks.Write ? "Write in the language of the briefing." : "" : $"Write in {r.Language}.";
-        if (r.Task != MarketingAiTasks.Write && language.Length == 0 && r.Task != MarketingAiTasks.Translate)
-            language = "Keep the language of the mail.";
+        var language = r.Task == MarketingAiTasks.Translate ? ""
+            : r.Language.Length > 0 ? $"Write in {r.Language}." : "Keep the language of the mail.";
         var mail = JsonSerializer.Serialize(new { subject = r.Subject, preheader = r.Preheader, items = r.Items }, Json);
-        var wish = r.Instruction.Length == 0 ? "" : $"\n\n{(r.Task == MarketingAiTasks.Write ? "Briefing" : "Extra wish of the user")}:\n{r.Instruction}";
+        var wish = r.Instruction.Length == 0 ? "" : $"\n\nExtra wish of the user:\n{r.Instruction}";
         return $"Task: {task} {language}{wish}\n\n<mail>\n{mail}\n</mail>";
     }
 
@@ -115,26 +113,27 @@ public sealed partial class MarketingAiService : IMarketingAiService
         if (raw is null) return null;
 
         var links = request.Items.SelectMany(i => MarketingHtml.Links(i.Text)).Select(l => l.Url)
-            .Concat(LinkPattern().Matches(request.Instruction).Select(m => m.Value.TrimEnd('.', ',', ')', ';')))
-            .ToHashSet(StringComparer.Ordinal);
+            .Concat(LinksIn(request.Instruction)).ToHashSet(StringComparer.Ordinal);
         var asked = request.Items.ToDictionary(i => i.Id, i => i.Kind);
-        var writing = request.Task == MarketingAiTasks.Write;
         var items = new List<MarketingAiItem>();
         foreach (var item in raw.Items ?? [])
         {
             if (item?.Id is null || item.Text is null) continue;
-            var kind = writing ? item.Kind : asked.GetValueOrDefault(item.Id);
+            var kind = asked.GetValueOrDefault(item.Id);
             if (kind is not ("heading" or "text" or "button") || items.Any(i => i.Id == item.Id)) continue;
             var text = kind == "text" ? MarketingHtml.KeepLinks(item.Text, links) : OneLine(item.Text, MarketingDesigns.MaxTextLength);
             if (text.Length is > 0 and <= MarketingDesigns.MaxHtmlLength) items.Add(new MarketingAiItem(item.Id, kind, text));
-            if (items.Count == MarketingDesigns.MaxBlocks) break;
+            if (items.Count == MarketingAiTasks.MaxItems) break;
         }
         var subjects = (raw.Subjects ?? []).Where(s => s is not null).Select(s => OneLine(s, 200)).Where(s => s.Length > 0).Distinct().Take(8).ToList();
         var result = new MarketingAiText(OneLine(raw.Subject, 200), OneLine(raw.Preheader, 200), items, subjects);
         return items.Count == 0 && subjects.Count == 0 && result.Subject.Length == 0 && result.Preheader.Length == 0 ? null : result;
     }
 
-    private static string OneLine(string? value, int max)
+    internal static IEnumerable<string> LinksIn(string text)
+        => LinkPattern().Matches(text).Select(m => m.Value.TrimEnd('.', ',', ')', ';'));
+
+    internal static string OneLine(string? value, int max)
     {
         var line = string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return line.Length <= max ? line : line[..max].TrimEnd();

@@ -9,23 +9,69 @@ import { cn } from "@/lib/utils";
 import { marketingTemplatesApi, type MailAlign, type MailBlock } from "@/lib/marketing-templates-api";
 import { Field } from "../components/shared";
 import { LinkField, MailTextEditor, TokenField } from "./fields";
+import { ImageLibrary } from "./ImageLibrary";
+import { ItemFields } from "./ItemFields";
 import { uploadMailImage } from "./mailImage";
 import { TicketFields } from "./TicketFields";
 
 type Props = { block: MailBlock; onChange: (patch: Partial<MailBlock>) => void };
 
-/// The settings of one block.
-export function BlockFields({ block: b, onChange }: Props) {
+/// The settings of one block: its content, then its background.
+export function BlockFields({ block, onChange }: Props) {
+  return (<>
+    <ContentFields block={block} onChange={onChange} />
+    <Choice label="Background" value={block.tone ?? (block.type === "header" ? "dark" : "none")}
+      onChange={(tone) => onChange({ tone: tone === "none" ? undefined : tone })}
+      options={[
+        ...(block.type === "header" ? [] : [{ value: "none" as const, label: "White" }]),
+        { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "accent", label: "Accent" },
+      ]} />
+  </>);
+}
+
+function ContentFields({ block: b, onChange }: Props) {
   const id = (name: string) => `sd-mk-${b.id}-${name}`;
   const align = <AlignField value={b.align ?? "left"} onChange={(v) => onChange({ align: v })} />;
+  const line = (
+    <Choice label="Line" value={b.variant === "accent" ? "accent" : "plain"} onChange={(v) => onChange({ variant: v === "accent" ? "accent" : undefined })}
+      options={b.type === "divider" ? [{ value: "plain", label: "Thin" }, { value: "accent", label: "Accent colour" }]
+        : [{ value: "plain", label: "None" }, { value: "accent", label: "Below the heading" }]} />
+  );
   switch (b.type) {
+    case "header":
+      return (<>
+        <TokenField id={id("text")} label="Title" value={b.text ?? ""} maxLength={300} onChange={(text) => onChange({ text })} />
+        <TokenField id={id("note")} label="Line below the title (optional)" value={b.note ?? ""} maxLength={300} onChange={(note) => onChange({ note })} />
+        <ImageField {...{ b, onChange }} altId={id("alt")} what="logo" removable />
+        {b.imageId && (<>
+          <RangeField id={id("size")} label="Logo width" unit=" px" min={60} max={400} step={10} value={b.size ?? 180} onChange={(size) => onChange({ size })} />
+          <Choice label="Logo" value={b.variant === "inside" ? "inside" : "white"} onChange={(v) => onChange({ variant: v === "inside" ? "inside" : undefined })}
+            options={[{ value: "white", label: "On white" }, { value: "inside", label: "On the colour" }]} />
+        </>)}
+        {align}
+      </>);
+    case "callout":
+      return (<>
+        <TokenField id={id("text")} label="Title (optional)" value={b.text ?? ""} maxLength={300} onChange={(text) => onChange({ text })} />
+        <MailTextEditor label="Message" value={b.html ?? ""} onChange={(html) => onChange({ html })} />
+      </>);
+    case "facts":
+    case "steps":
+    case "columns":
+      return <ItemFields block={b} onChange={onChange} />;
+    case "divider":
+      return line;
     case "heading":
       return (<>
         <TokenField id={id("text")} label="Heading" value={b.text ?? ""} maxLength={300} onChange={(text) => onChange({ text })} />
+        {line}
         {align}
       </>);
     case "text":
-      return <MailTextEditor label="Text" value={b.html ?? ""} onChange={(html) => onChange({ html })} />;
+      return (<>
+        <MailTextEditor label="Text" value={b.html ?? ""} onChange={(html) => onChange({ html })} />
+        {align}
+      </>);
     case "button":
       return (<>
         <TokenField id={id("text")} label="Text on the button" value={b.text ?? ""} maxLength={300} onChange={(text) => onChange({ text })} />
@@ -59,7 +105,10 @@ export function BlockFields({ block: b, onChange }: Props) {
   }
 }
 
-function ImageField({ b, onChange, altId }: { b: MailBlock; onChange: Props["onChange"]; altId: string }) {
+function ImageField({ b, onChange, altId, what = "image", removable = false }: {
+  b: MailBlock; onChange: Props["onChange"]; altId: string; what?: string; removable?: boolean;
+}) {
+  const [library, setLibrary] = React.useState(false);
   const input = React.useRef<HTMLInputElement>(null);
   const upload = useMutation({
     mutationFn: uploadMailImage,
@@ -67,14 +116,17 @@ function ImageField({ b, onChange, altId }: { b: MailBlock; onChange: Props["onC
     onError: (err) => toast.error(errorMessage(err, "Could not upload the image.")),
   });
   return (<>
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2">
       {b.imageId && <img src={marketingTemplatesApi.imageUrl(b.imageId)} alt="" className="h-14 w-20 rounded-md border border-glass object-contain" />}
       <Button type="button" size="sm" variant="outline" disabled={upload.isPending} onClick={() => input.current?.click()}>
-        <ImagePlus className="mr-1.5 h-4 w-4" /> {upload.isPending ? "Uploading…" : b.imageId ? "Replace image" : "Choose image"}
+        <ImagePlus className="mr-1.5 h-4 w-4" /> {upload.isPending ? "Uploading…" : b.imageId ? `Replace ${what}` : `Upload ${what}`}
       </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => setLibrary(true)}>From library</Button>
+      {removable && b.imageId && <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ imageId: undefined })}>Remove</Button>}
       <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Image file"
         onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) upload.mutate(file); }} />
     </div>
+    {library && <ImageLibrary onPick={(imageId) => { onChange({ imageId }); setLibrary(false); }} onClose={() => setLibrary(false)} />}
     <Field label="Description" htmlFor={altId} hint="Shown when a mail program hides images, and read aloud by screen readers.">
       <Input id={altId} value={b.alt ?? ""} maxLength={300} onChange={(e) => onChange({ alt: e.target.value })} />
     </Field>

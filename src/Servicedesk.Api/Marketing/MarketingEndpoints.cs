@@ -27,6 +27,7 @@ public static class MarketingEndpoints
             importMaxFileMb = await settings.GetOrAsync<int>(SettingKeys.Marketing.ImportMaxFileMb, 5, ct),
             maxImagesKb = await settings.GetOrAsync<int>(SettingKeys.Marketing.MaxImagesKb, 1500, ct),
             aiReady = await ai.IsReadyAsync(ct),
+            brand = await MarketingBrand.ReadAsync(settings, ct),
         })).WithName("GetMarketingConfig");
 
         group.MapGet("/addresses", List).WithName("ListMarketingAddresses");
@@ -46,6 +47,7 @@ public static class MarketingEndpoints
         group.MapMarketingAudienceEndpoints();
         group.MapMarketingImportEndpoints();
         group.MapMarketingTemplateEndpoints();
+        group.MapMarketingAiEndpoints();
         group.MapMarketingMailingEndpoints();
         group.MapMarketingFormEndpoints();
         app.MapMarketingSignupEndpoints();

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Servicedesk.Domain.Search;
 using Servicedesk.Infrastructure.Mail.Graph;
 using Servicedesk.Infrastructure.Search;
+using Servicedesk.Infrastructure.Security;
 
 namespace Servicedesk.Infrastructure.Marketing;
 
@@ -17,6 +18,9 @@ internal static class MarketingServices
         services.AddSingleton<IMarketingTemplateRepository, MarketingTemplateRepository>();
         services.AddSingleton<IMarketingComposer, MarketingComposer>();
         services.AddSingleton<IMarketingAiService, MarketingAiService>();
+        services.AddSingleton<IMarketingAiDesigner, MarketingAiDesigner>();
+        services.AddSingleton<IMarketingPageReader, MarketingPageReader>();
+        services.AddHttpClient(MarketingPageReader.HttpClientName).ConfigurePrimaryHttpMessageHandler(PublicHttp.CreateHandler);
         services.AddSingleton<IMarketingMailingRepository, MarketingMailingRepository>();
         services.AddSingleton<IMarketingOutboxRepository, MarketingOutboxRepository>();
         services.AddSingleton<IMarketingInboxRepository, MarketingInboxRepository>();

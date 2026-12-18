@@ -10,14 +10,16 @@ namespace Servicedesk.Infrastructure.Integrations.Claude;
 public interface IClaudeCallRunner
 {
     /// <paramref name="outputSchema"/> makes the answer JSON of that shape
-    /// (the result then has no HTML).
+    /// (the result then has no HTML). <paramref name="minTokens"/> gives a long
+    /// answer room beyond the shared limit.
     Task<ClaudeProposalResult> RunAsync(
         string feature,
         Guid? ticketId,
         Guid userId,
         Func<Task<(string SystemPrompt, string UserText, IReadOnlyList<ClaudeImageInput> Images)>> buildPrompt,
         CancellationToken ct,
-        JsonObject? outputSchema = null);
+        JsonObject? outputSchema = null,
+        int? minTokens = null);
 }
 
 /// <inheritdoc cref="IClaudeCallRunner"/>
@@ -46,7 +48,8 @@ public sealed class ClaudeCallRunner : IClaudeCallRunner
         Guid userId,
         Func<Task<(string SystemPrompt, string UserText, IReadOnlyList<ClaudeImageInput> Images)>> buildPrompt,
         CancellationToken ct,
-        JsonObject? outputSchema = null)
+        JsonObject? outputSchema = null,
+        int? minTokens = null)
     {
         var monthStartUtc = MonthStartUtc(DateTime.UtcNow);
 
@@ -97,7 +100,7 @@ public sealed class ClaudeCallRunner : IClaudeCallRunner
         // ---- Call + log -------------------------------------------------
         try
         {
-            var result = await _api.CreateProposalAsync(systemPrompt, userText, images, auditEventType, model, effort, ct, outputSchema);
+            var result = await _api.CreateProposalAsync(systemPrompt, userText, images, auditEventType, model, effort, ct, outputSchema, minTokens);
 
             // Priced by the model that answered; the shared settings are the
             // fallback for a model missing from the price list.

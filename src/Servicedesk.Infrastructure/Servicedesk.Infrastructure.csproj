@@ -53,6 +53,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Marketing\Icons\*.png" LogicalName="MarketingIcons.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Servicedesk.Api.Tests" />
   </ItemGroup>
 

@@ -18,7 +18,7 @@ import { AiDialog } from "./designer/AiDialog";
 import { BlockList } from "./designer/BlockList";
 import { CheckList, MailPreview } from "./designer/MailPreview";
 import { TestMailDialog } from "./designer/TestMailDialog";
-import { copyName } from "./designer/design";
+import { DEFAULT_COLORS, brandColors, copyName } from "./designer/design";
 import { TokenField } from "./designer/fields";
 import { useMailPreview } from "./designer/useMailPreview";
 
@@ -118,12 +118,20 @@ function Designer({ template }: { template: MailTemplate }) {
   const applyAi = (next: MailContent) => {
     const before = content;
     setContent(next);
-    toast.success("Texts updated.", { action: { label: "Undo", onClick: () => setContent(before) } });
+    // Only a person can choose where the answers go.
+    const ticket = next.design.blocks.find((b) => b.type === "ticket" && !b.queueId);
+    if (ticket) setSelectedId(ticket.id);
+    toast.success(ticket ? "Mail updated. Choose the queue for the ticket button." : "Mail updated.",
+      { action: { label: "Undo", onClick: () => setContent(before) } });
   };
   const category = categories.find((c) => c.id === content.categoryId);
-  const color = (key: "accentColor" | "backgroundColor", label: string) => (
+  const brand = config.data?.brand;
+  const house = brandColors(brand);
+  const colors = { ...DEFAULT_COLORS, ...content.design };
+  const inHouseStyle = (Object.keys(house) as (keyof typeof house)[]).every((k) => colors[k] === house[k]);
+  const color = (key: keyof typeof house, label: string) => (
     <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-      <input type="color" value={content.design[key]} onChange={(e) => setDesign({ [key]: e.target.value })}
+      <input type="color" value={colors[key]} onChange={(e) => setDesign({ [key]: e.target.value })}
         className="h-8 w-10 cursor-pointer rounded-md border border-glass-strong bg-glass p-0.5" />
       {label}
     </label>
@@ -177,9 +185,12 @@ function Designer({ template }: { template: MailTemplate }) {
                 Recipients can't unsubscribe from service mail. Don't sell or promote anything in it.
               </p>
             )}
-            <div className="flex flex-wrap gap-4">{color("accentColor", "Accent colour")}{color("backgroundColor", "Background")}</div>
+            <div className="flex flex-wrap gap-4">
+              {color("accentColor", "Accent")}{color("darkColor", "Dark areas")}{color("textColor", "Text")}{color("backgroundColor", "Around the mail")}
+            </div>
+            {brand && !inHouseStyle && <Button type="button" size="sm" variant="ghost" onClick={() => setDesign(house)}>Use the company colours</Button>}
           </div>
-          <BlockList blocks={content.design.blocks} selectedId={selectedId} problemIds={problemIds} onSelect={setSelectedId} onChange={setBlocks} />
+          <BlockList blocks={content.design.blocks} brand={brand} selectedId={selectedId} problemIds={problemIds} onSelect={setSelectedId} onChange={setBlocks} />
         </div>
         <div className="flex min-h-0 flex-col gap-3">
           <MailPreview data={preview.data} error={preview.error} withoutNames={withoutNames} onWithoutNames={setWithoutNames}
@@ -188,7 +199,7 @@ function Designer({ template }: { template: MailTemplate }) {
         </div>
       </div>
 
-      {dialog === "ai" && <AiDialog content={content} onApply={applyAi} onClose={() => setDialog(null)} />}
+      {dialog === "ai" && <AiDialog content={content} brand={brand} onApply={applyAi} onClose={() => setDialog(null)} />}
       {dialog === "test" && <TestMailDialog content={content} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -7,11 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/http";
 import { marketingApi } from "@/lib/marketing-api";
+import { MarketingLogoSetting } from "./MarketingLogoSetting";
 
-const KEYS: ReadonlyArray<{ key: string; label: string; rows?: number; queue?: string }> = [
+const KEYS: ReadonlyArray<{ key: string; label: string; rows?: number; queue?: string; color?: boolean }> = [
   { key: "Marketing.FromMailbox", label: "Marketing mailbox" },
   { key: "Marketing.SenderName", label: "Sender name" },
   { key: "Marketing.FooterText", label: "Company details in the footer", rows: 3 },
+  { key: "Marketing.BrandAccentColor", label: "Company colour: accent", color: true },
+  { key: "Marketing.BrandDarkColor", label: "Company colour: dark areas", color: true },
+  { key: "Marketing.BrandTextColor", label: "Company colour: text", color: true },
+  { key: "Marketing.BrandBackgroundColor", label: "Company colour: around the mail", color: true },
+  { key: "Marketing.BrandLogoOnDark", label: "Logo is made for a dark background" },
   { key: "Marketing.UnsubscribeLinkText", label: "Unsubscribe link text" },
   { key: "Marketing.ServiceFooterText", label: "Line under service mail" },
   { key: "Marketing.ProcessReplies", label: "Read the marketing mailbox" },
@@ -36,7 +42,7 @@ const KEYS: ReadonlyArray<{ key: string; label: string; rows?: number; queue?: s
   { key: "Marketing.ImportMaxFileMb", label: "Import file size (MB)" },
 ];
 
-/// Marketing under Settings → Mail: the separate mailbox, footer, AI writing
+/// Marketing under Settings → Mail: the separate mailbox, company look, AI writing
 /// help, import limits and a real test mail. Who may use Marketing is the per-user flag (Settings → Users).
 export function MarketingSettingsSection() {
   const [email, setEmail] = React.useState("");
@@ -51,9 +57,10 @@ export function MarketingSettingsSection() {
         category="Marketing"
         icon={<Mails className="h-5 w-5" />}
         title="Marketing"
-        description="The mailbox and footer of marketing mail, sending pace, answers, measuring opens and clicks, sign-up forms, AI writing help and the import limits. Who may use Marketing is the per-user Marketing flag under Settings → Users."
+        description="The mailbox, company colours and footer of marketing mail, sending pace, answers, measuring opens and clicks, sign-up forms, AI writing help and the import limits. Who may use Marketing is the per-user Marketing flag under Settings → Users."
         keys={KEYS}
       />
+      <MarketingLogoSetting />
       <form className="flex flex-wrap items-center gap-2 px-5" onSubmit={(e) => { e.preventDefault(); if (email.trim()) send.mutate(); }}>
         <Input type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} placeholder="Your own address"
           aria-label="Address for the marketing test mail" className="w-64" />

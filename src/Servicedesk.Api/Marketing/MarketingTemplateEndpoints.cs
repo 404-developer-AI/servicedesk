@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Mvc;
 using Servicedesk.Api.Auth;
 using Servicedesk.Api.Tickets;
 using Servicedesk.Infrastructure.Audit;
-using Servicedesk.Infrastructure.Integrations.Claude;
 using Servicedesk.Infrastructure.Mail.Graph;
 using Servicedesk.Infrastructure.Marketing;
 using Servicedesk.Infrastructure.Settings;
@@ -14,18 +13,15 @@ public sealed record MarketingContentRequest(string? Subject, string? Preheader,
 public sealed record MarketingTemplateRequest(string? Name, int? Version, MarketingContentRequest? Content);
 public sealed record MarketingPreviewRequest(MarketingContentRequest? Content, bool WithoutNames);
 public sealed record MarketingTestRequest(MarketingContentRequest? Content, string[]? Emails);
-public sealed record MarketingAiItemRequest(string? Id, string? Kind, string? Text);
-public sealed record MarketingAiCallRequest(
-    string? Task, string? Instruction, string? Language, string? Subject, string? Preheader, MarketingAiItemRequest[]? Items);
 
-/// The mail designer: templates, images, preview, AI help and test mails.
+/// The mail designer: templates, images, preview and test mails.
 /// Mapped on the Marketing group, so every route has its flag gate.
 internal static class MarketingTemplateEndpoints
 {
     private const int MaxTemplateName = 100;
     private const int MaxLine = 200;
     private const int MaxTestAddresses = 5;
-    private const int MaxInstruction = 4000;
+    private const int MaxLibraryImages = 120;
     /// What every mail program shows; WebP and SVG are not among them.
     private static readonly string[] ImageTypes = ["image/png", "image/jpeg", "image/gif"];
 
@@ -52,13 +48,16 @@ internal static class MarketingTemplateEndpoints
                 : Results.Ok(await composer.PreviewAsync(content, req.WithoutNames ? MarketingRecipient.Nameless : MarketingRecipient.Sample, ct));
         }).WithName("PreviewMarketingMail");
         group.MapPost("/test-mail", SendTest).WithName("SendMarketingDesignTest");
-        group.MapPost("/ai", RunAi).WithName("RunMarketingAi");
         group.MapPost("/images", UploadImage).WithName("UploadMarketingImage");
+        // The bytes are served per image; the list has what a choice needs.
+        group.MapGet("/images", async (IMarketingTemplateRepository repo, CancellationToken ct) =>
+            Results.Ok(new { items = (await repo.ListImagesAsync(MaxLibraryImages, ct)).Select(i => new { i.Id, i.FileName, i.SizeBytes }) }))
+            .WithName("ListMarketingImages");
         group.MapGet("/images/{id:guid}", GetImage).WithName("GetMarketingImage");
         return group;
     }
 
-    private static (string? Error, MarketingContent? Content) Content(MarketingContentRequest? req)
+    internal static (string? Error, MarketingContent? Content) Content(MarketingContentRequest? req)
     {
         if (req is null) return ("The mail is missing.", null);
         var error = MarketingApi.Text(req.Subject, "Subject", MaxLine, false, out var subject)
@@ -149,60 +148,36 @@ internal static class MarketingTemplateEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RunAi([FromBody] MarketingAiCallRequest req, HttpContext http, IMarketingAiService ai,
-        IAuditLogger audit, CancellationToken ct)
-    {
-        if (req.Task is null || !MarketingAiTasks.All.Contains(req.Task)) return MarketingApi.BadRequest("Unknown task.");
-        var instruction = (req.Instruction ?? "").Trim();
-        if (instruction.Length > MaxInstruction) return MarketingApi.BadRequest($"Use at most {MaxInstruction} characters.");
-        var error = MarketingApi.Text(req.Language, "Language", 40, req.Task == MarketingAiTasks.Translate, out var language)
-            ?? MarketingApi.Text(req.Subject, "Subject", MaxLine, false, out _)
-            ?? MarketingApi.Text(req.Preheader, "Preview text", MaxLine, false, out _);
-        if (error is not null) return MarketingApi.BadRequest(error);
-        var items = req.Items ?? [];
-        if (items.Length > MarketingDesigns.MaxBlocks || items.Select(i => i?.Id).Distinct().Count() != items.Length
-            || items.Any(i => i?.Id is not { Length: > 0 and <= 40 } || i.Kind is not ("heading" or "text" or "button")
-                              || i.Text is null or { Length: > MarketingDesigns.MaxHtmlLength }))
-            return MarketingApi.BadRequest("The texts of the mail are not valid.");
-        if (req.Task == MarketingAiTasks.Write && instruction.Length == 0) return MarketingApi.BadRequest("Describe what the mail is about.");
-
-        var request = new MarketingAiRequest(req.Task, instruction, language, (req.Subject ?? "").Trim(), (req.Preheader ?? "").Trim(),
-            items.Select(i => new MarketingAiItem(i.Id!, i.Kind!, i.Kind == "text" ? MarketingHtml.Sanitize(i.Text) : i.Text!.Trim())).ToList());
-        try
-        {
-            var (call, text) = await ai.RunAsync(request, ActorContext.GetUserId(http), ct);
-            await MarketingApi.AuditAsync(audit, http, ClaudeEventTypes.MarketingRequested, null, new { task = req.Task, outcome = call.Outcome.ToString() }, ct);
-            if (text is not null) return Results.Ok(text);
-            return call.Outcome == ClaudeProposalOutcome.Ok
-                ? Results.Json(new { error = "The AI answer was incomplete. Try again, or with fewer blocks.", code = "ai_incomplete" },
-                    statusCode: StatusCodes.Status502BadGateway)
-                : Results.Conflict(new { error = call.Message, code = "ai_unavailable" });
-        }
-        catch (ClaudeApiException ex)
-        {
-            await MarketingApi.AuditAsync(audit, http, ClaudeEventTypes.MarketingRequested, null, new { task = req.Task, outcome = "error" }, ct);
-            return Results.Json(new { error = "The AI service gave an error: " + ex.Message, code = "ai_error" },
-                statusCode: StatusCodes.Status502BadGateway);
-        }
-    }
-
     private static async Task<IResult> UploadImage(HttpContext http, IMarketingTemplateRepository repo, IBlobStore blobs,
         ISettingsService settings, IAuditLogger audit, CancellationToken ct)
     {
-        var received = await UploadReceiver.ReceiveAsync(http, blobs, settings, ct, imagesOnly: true);
-        if (received.Error is not null) return received.Error;
-        var (fileName, mimeType, write) = received.Ok!.Value;
-        // A refused file stays unreferenced; the blob GC reclaims it.
-        if (!ImageTypes.Contains(mimeType)) return MarketingApi.BadRequest("Use a PNG, JPEG or GIF image: not every mail program shows other types.");
-        var maxKb = await settings.GetOrAsync<int>(SettingKeys.Marketing.MaxImagesKb, 1500, ct);
-        if (write.SizeBytes > maxKb * 1024L) return MarketingApi.BadRequest($"This image is too large for a mail (at most {maxKb} KB).");
-        var id = await repo.AddImageAsync(write.ContentHash, write.SizeBytes, mimeType, fileName, ct);
-        await MarketingApi.AuditAsync(audit, http, "marketing.image.uploaded", id.ToString(), new { fileName, mimeType, size = write.SizeBytes }, ct);
-        return Results.Ok(new { id });
+        var (error, id) = await StoreImageAsync(http, repo, blobs, settings, audit, ct);
+        return error ?? Results.Ok(new { id });
     }
 
-    private static async Task<IResult> GetImage(Guid id, HttpContext http, IMarketingTemplateRepository repo, IBlobStore blobs, CancellationToken ct)
+    /// Receives an image for a mail; the logo in the settings is one too.
+    internal static async Task<(IResult? Error, Guid Id)> StoreImageAsync(HttpContext http, IMarketingTemplateRepository repo, IBlobStore blobs,
+        ISettingsService settings, IAuditLogger audit, CancellationToken ct)
     {
+        var received = await UploadReceiver.ReceiveAsync(http, blobs, settings, ct, imagesOnly: true);
+        if (received.Error is not null) return (received.Error, default);
+        var (fileName, mimeType, write) = received.Ok!.Value;
+        // A refused file stays unreferenced; the blob GC reclaims it.
+        if (!ImageTypes.Contains(mimeType)) return (MarketingApi.BadRequest("Use a PNG, JPEG or GIF image: not every mail program shows other types."), default);
+        var maxKb = await settings.GetOrAsync<int>(SettingKeys.Marketing.MaxImagesKb, 1500, ct);
+        if (write.SizeBytes > maxKb * 1024L) return (MarketingApi.BadRequest($"This image is too large for a mail (at most {maxKb} KB)."), default);
+        var id = await repo.AddImageAsync(write.ContentHash, write.SizeBytes, mimeType, fileName, ct);
+        await MarketingApi.AuditAsync(audit, http, "marketing.image.uploaded", id.ToString(), new { fileName, mimeType, size = write.SizeBytes }, ct);
+        return (null, id);
+    }
+
+    internal static async Task<IResult> GetImage(Guid id, HttpContext http, IMarketingTemplateRepository repo, IBlobStore blobs, CancellationToken ct)
+    {
+        if (MarketingIcons.Read(id) is { } icon)
+        {
+            http.Response.Headers.CacheControl = "private, max-age=604800";
+            return Results.Bytes(icon, "image/png");
+        }
         if ((await repo.GetImagesAsync([id], ct)).FirstOrDefault() is not { } image) return Results.NotFound();
         if (await blobs.OpenReadAsync(image.ContentHash, ct) is not { } stream) return Results.NotFound();
         // The bytes behind an image id never change.

@@ -7,10 +7,10 @@ const BIG_PNG = 400 * 1024;
 /// Makes a photo small enough for a mail and uploads it. Every recipient gets
 /// the bytes, so this matters more than on a website.
 export async function uploadMailImage(file: File): Promise<string> {
-  return (await marketingTemplatesApi.uploadImage(await shrink(file))).id;
+  return (await marketingTemplatesApi.uploadImage(await shrinkMailImage(file))).id;
 }
 
-async function shrink(file: File): Promise<File> {
+export async function shrinkMailImage(file: File): Promise<File> {
   // Redrawing a GIF would stop its animation.
   if (file.type === "image/gif") return file;
   let bitmap: ImageBitmap;

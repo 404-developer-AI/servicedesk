@@ -121,7 +121,7 @@ public sealed class MarketingDesignTests
     [InlineData("#ffffff", "#1f2933")]
     [InlineData("#ffe066", "#1f2933")]
     public void Button_text_stays_readable_on_any_colour(string background, string expected)
-        => Assert.Equal(expected, MarketingDesigns.ReadableOn(background));
+        => Assert.Equal(expected, MarketingColors.ReadableOn(background));
 
     // ---- MIME ---------------------------------------------------------------
 
@@ -225,7 +225,7 @@ public sealed class MarketingDesignTests
         public JsonObject? Schema { get; private set; }
 
         public Task<ClaudeApiResult> CreateProposalAsync(string systemPrompt, string userText, IReadOnlyList<ClaudeImageInput> images,
-            string auditEventType, string model, string effort, CancellationToken ct, JsonObject? outputSchema = null)
+            string auditEventType, string model, string effort, CancellationToken ct, JsonObject? outputSchema = null, int? minTokens = null)
         {
             (System, Prompt, Model, Schema) = (systemPrompt, userText, model, outputSchema);
             return Task.FromResult(new ClaudeApiResult("{\"subject\":\"Better\",\"preheader\":\"\",\"items\":[],\"subjects\":[]}", model, 10, 10, "end_turn", null));

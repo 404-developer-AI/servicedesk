@@ -117,6 +117,9 @@ public sealed class FeatureFlagEnforcementTests : IClassFixture<SharedHostFixtur
     [InlineData("DELETE", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001")]
     [InlineData("POST", "/api/calendar-schedules/weeks/00000000-0000-0000-0000-000000000001/retry")]
     // marketing_enabled (Marketing — separate address list)
+    [InlineData("POST", "/api/marketing/ai/page")]
+    [InlineData("POST", "/api/marketing/ai/design")]
+    [InlineData("GET", "/api/marketing/images")]
     [InlineData("GET", "/api/marketing/config")]
     [InlineData("GET", "/api/marketing/addresses")]
     [InlineData("GET", "/api/marketing/addresses/00000000-0000-0000-0000-000000000001")]

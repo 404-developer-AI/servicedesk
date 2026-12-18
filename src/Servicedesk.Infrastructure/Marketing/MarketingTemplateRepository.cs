@@ -41,6 +41,8 @@ public interface IMarketingTemplateRepository
     Task<Guid> AddImageAsync(string contentHash, long sizeBytes, string mimeType, string fileName, CancellationToken ct);
     /// Only images uploaded for Marketing; any other attachment id is left out.
     Task<IReadOnlyList<MarketingImage>> GetImagesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+    /// The newest images, the same picture once.
+    Task<IReadOnlyList<MarketingImage>> ListImagesAsync(int limit, CancellationToken ct);
 }
 
 public sealed class MarketingTemplateRepository : IMarketingTemplateRepository
@@ -141,6 +143,20 @@ public sealed class MarketingTemplateRepository : IMarketingTemplateRepository
             FROM attachments
             WHERE id = ANY(@ids) AND owner_kind = 'MarketingImage' AND processing_state = 'Ready' AND content_hash IS NOT NULL
             """, new { ids = ids.ToArray() }, cancellationToken: ct))).AsList();
+    }
+
+    public async Task<IReadOnlyList<MarketingImage>> ListImagesAsync(int limit, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        return (await conn.QueryAsync<MarketingImage>(new CommandDefinition("""
+            SELECT Id, ContentHash, SizeBytes, MimeType, FileName FROM (
+                SELECT DISTINCT ON (content_hash) id AS Id, content_hash AS ContentHash, size_bytes AS SizeBytes, mime_type AS MimeType,
+                       original_filename AS FileName, created_utc
+                FROM attachments
+                WHERE owner_kind = 'MarketingImage' AND processing_state = 'Ready' AND content_hash IS NOT NULL
+                ORDER BY content_hash, created_utc DESC) i
+            ORDER BY created_utc DESC, Id LIMIT @limit
+            """, new { limit }, cancellationToken: ct))).AsList();
     }
 
     private static object Params(Guid id, int version, string name, MarketingContent content, Guid userId) => new

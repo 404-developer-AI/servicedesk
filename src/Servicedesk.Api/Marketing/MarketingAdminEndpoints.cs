@@ -4,11 +4,13 @@ using Servicedesk.Api.Auth;
 using Servicedesk.Infrastructure.Audit;
 using Servicedesk.Infrastructure.Mail.Graph;
 using Servicedesk.Infrastructure.Marketing;
+using Servicedesk.Infrastructure.Settings;
+using Servicedesk.Infrastructure.Storage;
 
 namespace Servicedesk.Api.Marketing;
 
-/// Settings → Mail → Marketing: one real test mail from the marketing
-/// mailbox. It carries the headers behind the unsubscribe button of mail
+/// Settings → Mail → Marketing: the logo, and one real test mail from the
+/// marketing mailbox. The mail carries the headers behind the unsubscribe button of mail
 /// programs, with a working link for the test address, so the admin can see
 /// in a real inbox that Exchange keeps them.
 internal static class MarketingAdminEndpoints
@@ -19,7 +21,29 @@ internal static class MarketingAdminEndpoints
             .WithTags("Settings")
             .RequireAuthorization(AuthorizationPolicies.RequireAdmin)
             .WithName("SendMarketingTestMail");
+        // An admin sets the logo without having the Marketing flag.
+        var logo = app.MapGroup("/api/admin/marketing/logo").WithTags("Settings").RequireAuthorization(AuthorizationPolicies.RequireAdmin);
+        logo.MapGet("", GetLogo).WithName("GetMarketingLogo");
+        logo.MapPost("", SetLogo).WithName("SetMarketingLogo");
         return app;
+    }
+
+    private static async Task<IResult> GetLogo(HttpContext http, ISettingsService settings, IMarketingTemplateRepository repo, IBlobStore blobs, CancellationToken ct)
+    {
+        if ((await MarketingBrand.ReadAsync(settings, ct)).LogoImageId is not { } id) return Results.NotFound();
+        var result = await MarketingTemplateEndpoints.GetImage(id, http, repo, blobs, ct);
+        http.Response.Headers.CacheControl = "no-store"; // the address stays, the logo may change
+        return result;
+    }
+
+    private static async Task<IResult> SetLogo(HttpContext http, ISettingsService settings, IMarketingTemplateRepository repo, IBlobStore blobs,
+        IAuditLogger audit, CancellationToken ct)
+    {
+        var (error, id) = await MarketingTemplateEndpoints.StoreImageAsync(http, repo, blobs, settings, audit, ct);
+        if (error is not null) return error;
+        var (actor, role) = ActorContext.Resolve(http);
+        await settings.SetAsync(SettingKeys.Marketing.BrandLogoImageId, id.ToString(), actor, role, ct);
+        return Results.Ok(new { id });
     }
 
     private static async Task<IResult> SendTestMail([FromBody] MarketingEmailRequest req, HttpContext http,

@@ -85,7 +85,7 @@ public sealed class MarketingComposer : IMarketingComposer
         var known = images.Select(i => i.Id).ToHashSet();
         var category = await CategoryAsync(content, ct);
         var footer = await FooterAsync(category, "#", ct);
-        var html = MarketingRenderer.Html(content, recipient, footer, id => known.Contains(id) ? $"{ImageApiPath}{id}" : null, preview: true);
+        var html = MarketingRenderer.Html(content, recipient, footer, id => known.Contains(id) || MarketingIcons.Has(id) ? $"{ImageApiPath}{id}" : null, preview: true);
         return new MarketingPreview(MarketingPlaceholders.Fill(content.Subject, recipient), html,
             MarketingRenderer.Text(content, recipient, footer), await CheckAsync(content, images, category, footer, ct));
     }
@@ -140,6 +140,16 @@ public sealed class MarketingComposer : IMarketingComposer
             case MarketingBlockTypes.Text or MarketingBlockTypes.ImageText when words.Length == 0:
                 checks.Add(MarketingCheck.Warning("A text block is empty.", b.Id));
                 break;
+            case MarketingBlockTypes.Callout when words.Length == 0 && string.IsNullOrEmpty(b.Text):
+                checks.Add(MarketingCheck.Warning("A highlighted message is empty.", b.Id));
+                break;
+            case MarketingBlockTypes.Header when string.IsNullOrEmpty(b.Text) && b.ImageId is null:
+                checks.Add(MarketingCheck.Warning("The header has no title and no logo.", b.Id));
+                break;
+            case MarketingBlockTypes.Facts or MarketingBlockTypes.Steps or MarketingBlockTypes.Columns
+                when (b.Items ?? []).All(i => string.IsNullOrEmpty(i.Title) && string.IsNullOrEmpty(i.Text)):
+                checks.Add(MarketingCheck.Warning("A block with items is empty.", b.Id));
+                break;
             case MarketingBlockTypes.Ticket when string.IsNullOrEmpty(b.Text):
                 checks.Add(MarketingCheck.Error("A ticket button has no text.", b.Id));
                 break;
@@ -148,14 +158,15 @@ public sealed class MarketingComposer : IMarketingComposer
                 if (string.IsNullOrEmpty(b.Url)) checks.Add(MarketingCheck.Error("A button has no link.", b.Id));
                 break;
         }
-        if (b.Type is MarketingBlockTypes.Image or MarketingBlockTypes.ImageText)
+        // A header may do without a logo.
+        if (b.Type is MarketingBlockTypes.Image or MarketingBlockTypes.ImageText || (b.Type == MarketingBlockTypes.Header && b.ImageId is not null))
         {
             if (b.ImageId is not { } imageId || !knownImages.Contains(imageId))
                 checks.Add(MarketingCheck.Error("An image block has no image.", b.Id));
             else if (string.IsNullOrEmpty(b.Alt))
                 checks.Add(MarketingCheck.Warning("An image has no description. People who don't see images miss it.", b.Id));
         }
-        Placeholders(checks, $"{b.Text} {words} {b.Title} {b.Note}", "A block", b.Id);
+        Placeholders(checks, $"{b.Text} {words} {b.Title} {b.Note} {string.Join(' ', (b.Items ?? []).Select(i => $"{i.Title} {i.Text}"))}", "A block", b.Id);
     }
 
     private static void Placeholders(List<MarketingCheck> checks, string text, string where, string? blockId)
@@ -184,7 +195,13 @@ public sealed class MarketingComposer : IMarketingComposer
             await stream.CopyToAsync(buffer, ct);
             images[image.Id] = new MarketingMailImage($"{image.Id:N}@marketing", image.MimeType, buffer.ToArray());
         }
-        var html = MarketingRenderer.Html(content, recipient, footer, id => images.TryGetValue(id, out var i) ? "cid:" + i.ContentId : null, links: links);
+        var html = MarketingRenderer.Html(content, recipient, footer, id =>
+        {
+            // Only the icons this mail shows travel with it.
+            if (!images.ContainsKey(id) && MarketingIcons.Read(id) is { } icon)
+                images[id] = new MarketingMailImage($"{id:N}@marketing", "image/png", icon);
+            return images.TryGetValue(id, out var i) ? "cid:" + i.ContentId : null;
+        }, links: links);
 
         return MarketingMime.Build(new MarketingMail(sender.Mailbox, sender.Name, recipient.Email,
             subjectPrefix + MarketingPlaceholders.Fill(content.Subject, recipient), html,

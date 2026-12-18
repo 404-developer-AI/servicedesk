@@ -4,21 +4,26 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, GripVertical, Heading, Image, Minus, MousePointerClick, MoveVertical, PanelLeft, Plus, TicketPlus, Trash2, Type, type LucideIcon } from "lucide-react";
+import {
+  CalendarRange, Columns3, Copy, GripVertical, Heading, Image, ListOrdered, Megaphone, Minus, MousePointerClick, MoveVertical, PanelLeft, PanelTop, Plus,
+  TicketPlus, Trash2, Type, type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import type { MarketingBrand } from "@/lib/marketing-api";
 import type { MailBlock, MailBlockType } from "@/lib/marketing-templates-api";
-import { BLOCK_LABELS, MAX_BLOCKS, blockSummary, insertAfter, newBlock } from "./design";
+import { BLOCK_LABELS, MAX_BLOCKS, blockSummary, insertAfter, newBlock, newHeader } from "./design";
 import { BlockFields } from "./BlockFields";
 
 const ICONS: Record<MailBlockType, LucideIcon> = {
-  heading: Heading, text: Type, image: Image, imageText: PanelLeft, button: MousePointerClick, ticket: TicketPlus, divider: Minus, spacer: MoveVertical,
+  header: PanelTop, heading: Heading, text: Type, callout: Megaphone, facts: CalendarRange, steps: ListOrdered, columns: Columns3, image: Image, imageText: PanelLeft, button: MousePointerClick, ticket: TicketPlus, divider: Minus, spacer: MoveVertical,
 };
 
 /// The blocks of the mail: drag to order, click to edit in place.
-export function BlockList({ blocks, selectedId, problemIds, onSelect, onChange }: {
+export function BlockList({ blocks, brand, selectedId, problemIds, onSelect, onChange }: {
   blocks: MailBlock[];
+  brand: MarketingBrand | undefined;
   selectedId: string | null;
   problemIds: Set<string>;
   onSelect: (id: string | null) => void;
@@ -70,7 +75,7 @@ export function BlockList({ blocks, selectedId, problemIds, onSelect, onChange }
           {(Object.keys(BLOCK_LABELS) as MailBlockType[]).map((type) => {
             const Icon = ICONS[type];
             return (
-              <DropdownMenuItem key={type} onSelect={() => add(newBlock(type), selectedId)}>
+              <DropdownMenuItem key={type} onSelect={() => add(type === "header" ? newHeader(brand) : newBlock(type), selectedId)}>
                 <Icon className="mr-2 h-4 w-4 text-muted-foreground" /> {BLOCK_LABELS[type]}
               </DropdownMenuItem>
             );
@@ -116,7 +121,7 @@ function BlockRow({ block, open, problem, onToggle, onPatch, onCopy, onRemove }:
         <button type="button" title="Copy block" aria-label={`Copy ${label}`} disabled={!onCopy} onClick={onCopy} className={iconButton}><Copy className="h-3.5 w-3.5" /></button>
         <button type="button" title="Delete block" aria-label={`Delete ${label}`} onClick={onRemove} className={iconButton}><Trash2 className="h-3.5 w-3.5" /></button>
       </div>
-      {open && block.type !== "divider" && (
+      {open && (
         <div className="space-y-3 border-t border-glass p-3"><BlockFields block={block} onChange={onPatch} /></div>
       )}
     </li>

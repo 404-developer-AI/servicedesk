@@ -232,6 +232,12 @@ public static class SettingKeys
         public const string AiModel = "Marketing.AiModel";
         public const string AiEffort = "Marketing.AiEffort";
         public const string AiHouseStyle = "Marketing.AiHouseStyle";
+        public const string BrandLogoImageId = "Marketing.BrandLogoImageId";
+        public const string BrandLogoOnDark = "Marketing.BrandLogoOnDark";
+        public const string BrandAccentColor = "Marketing.BrandAccentColor";
+        public const string BrandDarkColor = "Marketing.BrandDarkColor";
+        public const string BrandTextColor = "Marketing.BrandTextColor";
+        public const string BrandBackgroundColor = "Marketing.BrandBackgroundColor";
         public const string SendRatePerMinute = "Marketing.SendRatePerMinute";
         public const string MaxPerDay = "Marketing.MaxPerDay";
         public const string ConfirmThreshold = "Marketing.ConfirmThreshold";
@@ -2166,6 +2172,18 @@ public static class SettingDefaults
             "Marketing: the text of the unsubscribe link under marketing mail, in the language of your recipients (1 to 120 characters)."),
         new SettingDefault(SettingKeys.Marketing.ServiceFooterText, "You get this mail because it is about a service you use from us.", "string", "Marketing",
             "Marketing: the line under service mail, which has no unsubscribe link (at most 300 characters)."),
+        new SettingDefault(SettingKeys.Marketing.BrandLogoImageId, "", "string", "Marketing",
+            "Marketing: your logo, shown at the top of new mails. Upload it with the button; empty = no logo."),
+        new SettingDefault(SettingKeys.Marketing.BrandLogoOnDark, "false", "bool", "Marketing",
+            "Marketing: turn on when your logo is made for a dark background. It then stands on the coloured band of a new mail instead of on white."),
+        new SettingDefault(SettingKeys.Marketing.BrandAccentColor, "#007a87", "string", "Marketing",
+            "Marketing: the colour of buttons, lines and icons in new mails."),
+        new SettingDefault(SettingKeys.Marketing.BrandDarkColor, "#1f2933", "string", "Marketing",
+            "Marketing: the colour of the band at the top and of dark areas in new mails."),
+        new SettingDefault(SettingKeys.Marketing.BrandTextColor, "#1f2933", "string", "Marketing",
+            "Marketing: the colour of the text in new mails."),
+        new SettingDefault(SettingKeys.Marketing.BrandBackgroundColor, "#f2f4f5", "string", "Marketing",
+            "Marketing: the colour around new mails."),
         new SettingDefault(SettingKeys.Marketing.MaxImagesKb, "1500", "int", "Marketing",
             "Marketing: how large all images of one mail may be together, in KB (100 to 2000). Images travel inside the mail, and Microsoft 365 refuses a larger one."),
         new SettingDefault(SettingKeys.Marketing.AiModel, "claude-sonnet-5-5", "string", "Marketing",

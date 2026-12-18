@@ -93,6 +93,9 @@ public static class SettingValueValidator
             SettingKeys.Marketing.FooterText or SettingKeys.Marketing.ServiceFooterText => value.Length <= 300 ? null : "Use at most 300 characters.",
             SettingKeys.Marketing.UnsubscribeLinkText => value.Trim().Length is >= 1 and <= 120 ? null : "Enter a link text of 1 to 120 characters.",
             SettingKeys.Marketing.MaxImagesKb => IntRange(value, 100, 2000),
+            SettingKeys.Marketing.BrandAccentColor or SettingKeys.Marketing.BrandDarkColor or SettingKeys.Marketing.BrandTextColor
+                or SettingKeys.Marketing.BrandBackgroundColor => HexColor.IsMatch(value) ? null : "Enter a hex colour like #007a87.",
+            SettingKeys.Marketing.BrandLogoImageId => value.Trim().Length == 0 || Guid.TryParse(value, out _) ? null : "Upload a logo or leave empty.",
             SettingKeys.Marketing.AiEffort => value.Trim().ToLowerInvariant() is "" or "off" or "low" or "medium" or "high" ? null : "Choose off, low, medium or high.",
             SettingKeys.Marketing.SendRatePerMinute => IntRange(value, 1, 28),
             SettingKeys.Marketing.MaxPerDay => IntRange(value, 1, 9000),
