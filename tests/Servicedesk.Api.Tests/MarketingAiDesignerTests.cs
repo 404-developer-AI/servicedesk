@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Servicedesk.Infrastructure.Marketing;
 using Xunit;
 
@@ -39,6 +40,38 @@ public sealed class MarketingAiDesignerTests
         Assert.Equal("light", design.Blocks[1].Tone);
         Assert.Equal(new MarketingItem("calendar", "2 January", "Last day"), Assert.Single(design.Blocks[1].Items!));
         Assert.Equal((Photo, "right", "<p>Hi</p>"), (design.Blocks[2].ImageId!.Value, design.Blocks[2].Side, design.Blocks[2].Html));
+    }
+
+    /// The API refuses a schema with many optional fields, which a stand-in
+    /// for the AI service does not show.
+    [Fact]
+    public void The_answer_format_has_no_optional_fields()
+    {
+        static void Check(JsonObject node)
+        {
+            if (node["properties"] is JsonObject fields)
+            {
+                Assert.Equal(fields.Select(f => f.Key), node["required"]!.AsArray().Select(r => r!.GetValue<string>()));
+                foreach (var f in fields) Check(f.Value!.AsObject());
+            }
+            if (node["items"] is JsonObject items) Check(items);
+        }
+        Check(MarketingAiDesigner.Schema());
+    }
+
+    [Fact]
+    public void Empty_fields_mean_not_used()
+    {
+        const string rest = "\"note\":\"\",\"title\":\"\",\"tone\":\"\",\"align\":\"\",\"variant\":\"\",\"side\":\"\",\"image\":\"\",\"alt\":\"\",\"url\":\"\"";
+        var design = Parse($$"""
+            {"id":"a","type":"heading","text":"Hi","html":"",{{rest}},"items":[]},
+            {"id":"b","type":"steps","text":"","html":"",{{rest}},"items":[{"icon":"","title":"One","text":""}]},
+            {"id":"c","type":"image","text":"","html":"",{{rest}},"items":[]}
+            """, extra: ",\"accentColor\":\"\",\"darkColor\":\"\",\"textColor\":\"\",\"backgroundColor\":\"\"")!.Design;
+        Assert.Equal(["a", "b"], design.Blocks.Select(b => b.Id));
+        Assert.Equal((null, null, "left"), (design.Blocks[0].Tone, design.Blocks[0].Variant, design.Blocks[0].Align));
+        Assert.Null(Assert.Single(design.Blocks[1].Items!).Icon);
+        Assert.Equal(("#00afff", "#000028"), (design.AccentColor, design.DarkColor));
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public sealed class MarketingAiDesigner : IMarketingAiDesigner
     private const int AnswerTokens = 8192;
 
     private const string Instructions = """
-        You are an experienced e-mail designer and copywriter for a company. You make one complete, professional mail from a briefing, as JSON. The mail is built from fixed blocks; the app turns them into mail HTML.
+        You are an experienced e-mail designer and copywriter for a company. You make one complete, professional mail from a briefing, as JSON. The mail is built from fixed blocks; the app turns them into mail HTML. Every field is always present: leave what a block does not use empty ("" or []).
 
         Blocks (field "type"), in reading order:
         - header: the top band. text = title (at most 60 characters), note = one line below it, image "logo" when there is a logo. Always the first block, exactly once.
@@ -53,7 +53,7 @@ public sealed class MarketingAiDesigner : IMarketingAiDesigner
         - Make it look designed: a header, short paragraphs, and two or three different kinds of facts, steps, columns or callout that really fit the content. 7 to 14 blocks. No block only for decoration.
         - One main action, with one button or ticket, clearly visible. Repeat its request in the text just above it.
         - Use each given image at most once and only where it fits. Never ask for an image that was not given.
-        - The colours are fixed. Return accentColor, darkColor, textColor or backgroundColor only when the user names colour codes for them.
+        - The colours are fixed. Fill accentColor, darkColor, textColor or backgroundColor only when the user names colour codes for them; otherwise leave them empty.
 
         Text:
         - The briefing decides the goal. <page> is background: take facts from it, and never invent prices, dates, deadlines, names, claims or links. Where the briefing and the page contradict each other, follow the briefing.
@@ -262,28 +262,31 @@ public sealed class MarketingAiDesigner : IMarketingAiDesigner
     private sealed record Answer(string? Subject, string? Preheader, string? PageLinkText, string? AccentColor, string? DarkColor,
         string? TextColor, string? BackgroundColor, IReadOnlyList<AiBlock?>? Blocks);
 
+    /// Every field is required and empty when unused: the API refuses a schema
+    /// with many optional fields ("Schema is too complex"), as each one about
+    /// doubles the grammar it compiles.
     /// A new instance per call: a JSON node can only have one parent.
     internal static JsonObject Schema()
     {
         static JsonObject Text() => new() { ["type"] = "string" };
         static JsonObject Choice(IEnumerable<string> values) => new() { ["type"] = "string", ["enum"] = new JsonArray([.. values.Select(v => (JsonNode)v)]) };
         static JsonObject List(JsonObject items) => new() { ["type"] = "array", ["items"] = items };
-        static JsonObject Shape(JsonObject properties, params string[] required) => new()
+        static JsonObject Shape(JsonObject properties) => new()
         {
             ["type"] = "object", ["properties"] = properties,
-            ["required"] = new JsonArray([.. required.Select(v => (JsonNode)v)]), ["additionalProperties"] = false,
+            ["required"] = new JsonArray([.. properties.Select(p => (JsonNode)p.Key)]), ["additionalProperties"] = false,
         };
-        var item = Shape(new JsonObject { ["icon"] = Choice(MarketingIcons.Names), ["title"] = Text(), ["text"] = Text() }, "title", "text");
+        var item = Shape(new JsonObject { ["icon"] = Choice(["", .. MarketingIcons.Names]), ["title"] = Text(), ["text"] = Text() });
         var block = Shape(new JsonObject
         {
             ["id"] = Text(), ["type"] = Choice(MarketingBlockTypes.All), ["text"] = Text(), ["note"] = Text(), ["title"] = Text(), ["html"] = Text(),
-            ["tone"] = Choice([MarketingTones.Light, MarketingTones.Dark, MarketingTones.Accent]), ["align"] = Choice(["left", "center"]),
-            ["variant"] = Choice(["accent"]), ["side"] = Choice(["left", "right"]), ["image"] = Text(), ["alt"] = Text(), ["url"] = Text(), ["items"] = List(item),
-        }, "id", "type");
+            ["tone"] = Choice(["", MarketingTones.Light, MarketingTones.Dark, MarketingTones.Accent]), ["align"] = Choice(["", "left", "center"]),
+            ["variant"] = Choice(["", "accent"]), ["side"] = Choice(["", "left", "right"]), ["image"] = Text(), ["alt"] = Text(), ["url"] = Text(), ["items"] = List(item),
+        });
         return Shape(new JsonObject
         {
             ["subject"] = Text(), ["preheader"] = Text(), ["pageLinkText"] = Text(), ["accentColor"] = Text(), ["darkColor"] = Text(),
             ["textColor"] = Text(), ["backgroundColor"] = Text(), ["blocks"] = List(block),
-        }, "subject", "preheader", "pageLinkText", "blocks");
+        });
     }
 }
